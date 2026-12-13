@@ -24,3 +24,7 @@ dashboard/.next/
 findings/export/*.json
 !findings/export/experiment-full.json.gz
 paper/T-SUSC/IoT-80117-2026_revision_pack/source/
+paper/T-SUSC/*.aux
+paper/T-SUSC/*.bbl
+paper/T-SUSC/*.blg
+paper/T-SUSC/*.log

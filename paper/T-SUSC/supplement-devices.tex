@@ -51,9 +51,9 @@ of its tensors are). A plausible cause, which we have not verified, is that
 batch of four fills a tile that a batch of two or three leaves partly empty.
 These are prompt-processing timings with an empty cache, not verify passes at
 a 2{,}000-token context, so they bound $c$ only roughly. With the acceptance
-replayed on the Pi's own \lc{} replies (Table~\ref{tab:replay}: 1.49 tokens
+replayed on the Pi's own \lc{} replies (Table~\ref{M-tab:replay}: 1.49 tokens
 per decode step at width~4, a lookup match on 45\,\% of steps),
-Eq.~\eqref{eq:speedup} predicts $\approx$1.45$\times$ decode for prompt-lookup
+Eq.~\eqref{M-eq:speedup} predicts $\approx$1.45$\times$ decode for prompt-lookup
 drafting in \lc{} on the Pi at width~4, and only $\approx$1.1$\times$ at
 width~3. This is a prediction, not a measured speedup, and whether \lc{}'s
 drafting would be exact on the CPU is untested.

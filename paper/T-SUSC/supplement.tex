@@ -1,0 +1,85 @@
+% Supplementary material for the T-SUSC submission: a separate file, as T-SUSC
+% requires. Build after tsusc.tex (it reads tsusc.aux for main-paper numbers):
+%   tectonic -X compile --keep-intermediates tsusc.tex && tectonic -X compile supplement.tex
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{xr}
+\externaldocument[M-]{tsusc}
+\input{numbers}
+\newcommand{\sys}{CoPR}
+\newcommand{\ours}{\sys{}\,(ours)}
+\definecolor{oursbg}{gray}{0.88}
+\newcommand{\lc}{llama.cpp}
+\newcommand{\lgm}{little-gemma}
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thetable}{S\Roman{table}}
+
+\begin{document}
+\title{Supplementary Material for: Energy Savings Without Accuracy Trade-offs:\\
+Byte-Identical Context Drafting and Prefix Reuse for Gemma~4 on a 15\,W Edge GPU}
+\author{Rifky Ari Yunanto, Jenq-Shiou Leu, and Setya Widyawan Prakosa}
+\maketitle
+
+Section, table and equation numbers without an ``S'' refer to the main paper.
+Sections~S1 and~S2 were part of an earlier version of this work. They are kept
+here unchanged because they report runs that the main paper does not use for
+any energy claim: every run is reported, including ones outside the main
+argument. Section~S3 maps every table and figure of the main paper to its raw
+data and the script that computes it.
+
+\input{supplement-bfcl}
+
+\input{supplement-devices}
+
+\section{Where every number comes from}\label{sec:datamap}
+{\sloppy All paths are relative to the repository
+\url{https://github.com/rifkyariy/agentic-edge}; \texttt{rev/} abbreviates
+\path{paper/T-SUSC/IoT-80117-2026_revision_pack/}. Each run directory under
+\texttt{findings/runs/jetson/} holds the recorded replies (lm-eval samples),
+per-request timings, 1\,Hz telemetry with module power, the run's summary and,
+for queued runs, the serving command line captured while the run was live.
+No number in the main paper is typed by hand from these: each comes from the
+script named here, run on these files.\par}
+
+\begin{table}[h]
+\caption{Main-paper tables and figures, their data and the script that computes them}
+\label{tab:datamap}
+\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+Item & Data (\texttt{findings/runs/jetson/}) & Script \\
+\midrule
+Table~\ref{M-tab:where} & \texttt{mmlupro100-\{,lg-\}e2b-s*} & \texttt{benchmark/paper\_tables.py} \\
+Tables~\ref{M-tab:main}, \ref{M-tab:ablation} & \texttt{mmlupro100-\{,lg-,ae-*\}*} & \texttt{benchmark/paper\_tables.py} \\
+Table~\ref{M-tab:lcngram} & \texttt{mmlupro100-ngram-*} & \texttt{benchmark/paper\_tables.py} \\
+Table~\ref{M-tab:sweep} & \texttt{ae-sweep-*} (engine logs) & \texttt{benchmark/paper\_tables.py} \\
+Table~\ref{M-tab:counts}, Sec.~\ref{M-sec:results} statistics & lm-eval samples of the above & \texttt{rev/analysis/t13\_t15\_t16\_counts\_stats.py} \\
+Table~\ref{M-tab:latency}, thermal and memory text & \texttt{requests.csv}, \texttt{telemetry.csv.gz} & \texttt{rev/analysis/t20\_t41\_t33\_device.py} \\
+Table~\ref{M-tab:sens} & Eq.~\eqref{M-eq:speedup} and Table~\ref{M-tab:sweep} costs & \texttt{rev/analysis/t44\_sensitivity.py} \\
+Eq.~\eqref{M-eq:energy} test & \texttt{ae-sweep-*}, main runs & \texttt{rev/analysis/t68\_t69\_energy.py} \\
+Fig.~\ref{M-fig:duty} & main runs' \texttt{summary.json} & \texttt{rev/analysis/t68\_t69\_energy.py} \\
+Re-validation energy & CoPR runs' \texttt{summary.json} & \texttt{rev/analysis/t70\_revalidation.py} \\
+Table~\ref{M-tab:replay} & recorded replies + token cache & \texttt{benchmark/replay\_lookup.py}$^a$ \\
+Table~\ref{M-tab:split} & \texttt{benchmark/little\_gemma/*.patch} & line counts of the patches \\
+Table~\ref{M-tab:repro} & \texttt{engine\_build.txt}, \texttt{meta.json}, \texttt{results.json} & read directly \\
+Sec.~S1 & \texttt{findings/agentic/} & as in the earlier version \\
+Sec.~S2 & \texttt{findings/export/}, \texttt{findings/phone/} & \texttt{benchmark/paper\_tables.py} \\
+\bottomrule
+\multicolumn{3}{@{}l}{\footnotesize $^a$ The token cache (\texttt{findings/replay/tokens.jsonl.gz}) is filled once with}\\
+\multicolumn{3}{@{}l}{\footnotesize \phantom{$^a$} \texttt{replay\_lookup.py tokenize} on the board; the Pi rows' replies are not yet in the repository.}
+\end{tabular}}
+\end{table}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

@@ -302,8 +302,44 @@ tokenizes it whole, counts its context budget in tokens, and allows replies of
 2{,}048 tokens instead of 1{,}024, the benchmark's answer budget. No change
 touches the GPU kernels, sampling or the tokenizer, which is what we expect
 to keep replies byte-identical; Sec.~\ref{sec:exact} states what was tested.
+Fig.~\ref{fig:arch} shows how a request flows through the system, and
 Table~\ref{tab:split} separates what upstream \lgm{} already had from what
 \sys{} adds.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=6.5mm, text width=19mm, inner sep=1.5pt},
+  new/.style={box, fill=blue!12},
+  host/.style={box, fill=gray!12},
+  ar/.style={-{Stealth[length=1.5mm]}}, lab/.style={font=\tiny, fill=white, inner sep=0.5pt}]
+\node[host] (lm)   at (0,0)       {lm-eval / client};
+\node[host] (shim) at (2.65,0)    {shim: chat\\template};
+\node[box]  (tok)  at (5.3,0)     {tokenizer\\(whole prompt)};
+\node[new]  (snap) at (5.3,-1.25) {prefix snapshot:\\exact-key restore};
+\node[box]  (pre)  at (2.65,-1.25){prefill rest\\of prompt};
+\node[new]  (dr)   at (2.65,-2.5) {context drafter:\\3/2-gram lookup};
+\node[box]  (dec)  at (0,-2.5)    {plain decode\\(no draft)};
+\node[box]  (ver)  at (5.3,-2.5)  {batched verify,\\width $B$ (GPU)};
+\node[box]  (acc)  at (5.3,-3.75) {greedy accept:\\matching prefix};
+\node[box]  (emit) at (2.65,-3.75){emit tokens,\\stream to shim};
+\draw[ar] (lm) -- (shim);
+\draw[ar] (shim) -- node[lab,above=1pt]{socket} (tok);
+\draw[ar] (tok) -- (snap);
+\draw[ar] (snap) -- node[lab,above=1pt]{hit/save} (pre);
+\draw[ar] (pre) -- (dr);
+\draw[ar] (dr) -- node[lab,above=1pt]{draft} (ver);
+\draw[ar] (dr) -- node[lab,above=1pt]{none} (dec);
+\draw[ar] (ver) -- (acc);
+\draw[ar] (acc) -- (emit);
+\draw[ar] (dec) |- (emit);
+\draw[ar] ([xshift=4mm]emit.north) -- node[lab,right=1pt]{history} ([xshift=4mm]dr.south);
+\end{tikzpicture}
+\caption{Request flow through \sys{}. Shaded: what \sys{} adds to \lgm{}
+(Table~\ref{tab:split}); everything else, including every GPU kernel, is
+upstream. Host-side changes only.}
+\label{fig:arch}
+\end{figure}
 
 \begin{table}[t]
 \caption{What upstream \lgm{} provides, what \sys{} adds, and what only the

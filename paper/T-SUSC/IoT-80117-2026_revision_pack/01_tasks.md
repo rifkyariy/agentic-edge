@@ -255,7 +255,7 @@ Priority P1–P3 comes from how many reviewers raised it and how central it is. 
 - **What the manuscript has now:** Not discussed
 - **Notes:** From R5's PDF only.
 
-### [ ] T35 — Discuss how Eq. 2 could inform local vs edge/cloud offloading decisions
+### [x] T35 — (not pursued) Discuss how Eq. 2 could inform local vs edge/cloud offloading decisions
 - **Priority:** P3 · **TSUSC:** Lower · **Type:** Writing · **Theme:** Workload & IoT · **Status:** To do
 - **Raised by:** R4
 - **Plan / what you need:** One paragraph: Eq. 2 plus measured prefill/decode rates give a per-request latency estimate that a scheduler can compare to a deadline to choose local vs offload.
@@ -271,7 +271,7 @@ Priority P1–P3 comes from how many reviewers raised it and how central it is. 
 - **What the manuscript has now:** No algorithm block
 - **Notes:** Also helps T01.
 
-### [ ] T54 — Add a system architecture / data-flow diagram (host shim, engine, drafter, verify, snapshot store)
+### [x] T54 — Add a system architecture / data-flow diagram (host shim, engine, drafter, verify, snapshot store)
 - **Priority:** P3 · **TSUSC:** Keep · **Type:** Writing · **Theme:** Presentation · **Status:** To do
 - **Raised by:** R2
 - **Plan / what you need:** One block diagram: harness/shim → server → tokenizer → snapshot store → drafter → verify → greedy select, with data flow.

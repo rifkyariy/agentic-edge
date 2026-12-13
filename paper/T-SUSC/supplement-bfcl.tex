@@ -39,10 +39,10 @@ tool-calling prompts and 100 IFEval~\cite{ifeval} instructions. Exactness
 holds: all 200 \sys{} tool calls equal \lgm{}'s. The speedup shrinks with how
 much the output copies: tool calls reach 1.24 tokens per decode step (decode
 +12\,\%, each request 6\,\% sooner, as prefill is a third of the time) and
-free-form instructions only 1.10, which Eq.~\eqref{eq:speedup} turns into a
+free-form instructions only 1.10, which Eq.~\eqref{M-eq:speedup} turns into a
 predicted $\approx$+2\,\% (IFEval was replayed, not run live). The replay
 predicted the live acceptance on BFCL to three decimals (0.748 vs.\ 0.749).
 Prefix reuse never fired here: per-request tool schemas precede the final user
 turn, so \sys{}'s snapshot never matches, while \lc{} reuses the shared
-header (Sec.~\ref{sec:limits}).
+header (Sec.~\ref{M-sec:limits}).
 
