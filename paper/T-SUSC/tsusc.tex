@@ -72,7 +72,7 @@ they cut module energy per generated token by 17--19\,\% (\EtwoJA{} vs.\
 \EtwoJG\,J on E2B, \EfourJA{} vs.\ \EfourJG\,J on E4B) and decode
 \EtwoSpG$\times$ and \EfourSpG$\times$ faster than unmodified \lgm{}; against
 \lc{} on the same weights and quantization the energy saving is
-\EtwoJsav--\EfourJsav\,\%. All 1{,}900 tested replies to 300 MMLU-Pro
+\EtwoJsav--\EfourJsav\,\%. All \CtTotal{} tested replies to 300 MMLU-Pro
 questions were byte-identical to \lgm{}'s, under greedy decoding on this board
 and build, so accuracy needs no re-validation; \lc{}'s own $n$-gram drafting
 changed 90--93\,\% of its replies. A simple model predicts the speedup, and on
@@ -144,7 +144,7 @@ what it saves, and gives a way to find it on another. We contribute:
 15\,W edge GPU.} \sys{} runs \lgm{} with context drafting at verify width~3
 and per-request prefix snapshots. It cuts module energy per token by
 17--19\,\% and decodes 15--17\,\% faster on Gemma~4 E2B and E4B, with all
-1{,}900 tested replies byte-identical, under greedy decoding on this board and
+\CtTotal{} tested replies byte-identical, under greedy decoding on this board and
 build. The engine changes are host-side only, with no kernel touched
 (Sec.~\ref{sec:design}, Table~\ref{tab:split}).
 \item \textbf{A way to choose the configuration before running it.} A
@@ -553,8 +553,8 @@ batch size alone can change greedy outputs and accuracy~\cite{yuan2025nondet}. T
 runtime can verify greedily and still change its replies
 (Sec.~\ref{sec:lcngram}). We therefore treat exactness as an empirical
 property, not a guarantee: every \sys{} reply is compared byte for byte with
-\lgm{}'s reply to the same question (Sec.~\ref{sec:method}), and 1{,}900 of
-1{,}900 match (Sec.~\ref{sec:results}). Byte-identical text shows that every greedy choice
+\lgm{}'s reply to the same question (Sec.~\ref{sec:method}), and \CtTotal{} of
+\CtTotal{} match (Sec.~\ref{sec:results}). Byte-identical text shows that every greedy choice
 agreed, not that the logits did; we did not compare logits.
 
 % ===========================================================================
@@ -594,7 +594,7 @@ the standard is stricter: every reply must equal \lgm{}'s byte for byte. Replies
 are long (about 660 tokens on E2B), so one flipped greedy choice anywhere
 changes the rest of the reply and shows up: \lc{}'s own drafting, a change of
 exactly this kind, altered 90--93\,\% of replies (Sec.~\ref{sec:lcngram}). The
-1{,}900 compared replies cover 300 distinct MMLU-Pro questions, each asked of
+\CtTotal{} compared replies cover 300 distinct MMLU-Pro questions, each asked of
 both models (Sec.~\ref{sec:results}).
 
 \textbf{Energy.} A 1\,Hz sampler reads the Jetson's on-module INA3221
@@ -715,11 +715,12 @@ Energy / gen.\ token (J)       & \EtwoJL & -- & \EtwoJG & \textbf{\EtwoJA} & \Ef
 \subsection{Quality first: nothing changed}
 On both models, \sys{} answers all 300 questions with exactly \lgm{}'s replies
 (Table~\ref{tab:main}), and so do the 1{,}200 replies of the ablation runs
-(lookup only and reuse only, Table~\ref{tab:ablation}) and the 100 of a repeat
-run: \CtTotal{} replies to 300 distinct questions, \CtMismatch{} different
-(Table~\ref{tab:counts}). The 224 replies of the width sweep
-(Table~\ref{tab:sweep}) match too but are counted separately, because the
-sweep selected the width. On E2B the total generated-token count is identical too
+(lookup only and reuse only, Table~\ref{tab:ablation}): \CtTotal{} replies to
+300 distinct questions, \CtMismatch{} different (Table~\ref{tab:counts}). Two
+further sets match too but are counted separately because they served other
+purposes: the 224 replies of the width sweep (Table~\ref{tab:sweep}), which
+selected the width, and a \CtRepeat-question E2B repeat run made to bound the
+effect of pinned clocks (Sec.~\ref{sec:method}). On E2B the total generated-token count is identical too
 (197{,}977), as byte identity requires. \sys{}'s accuracy is therefore \lgm{}'s:
 53.0\,\% on E2B against \lc{}'s 52.7\,\% (paired over the same questions,
 \McEtwoBonly{} right only under \lgm{} and \McEtwoAonly{} only under \lc{};
@@ -733,9 +734,9 @@ equivalence margin (TOST $p{=}\ToEtwoP$ and $\ToEfourP$). Between \sys{} and
 \lgm{} the question does not arise: the replies are the same.
 
 \begin{table}[t]
-\caption{All \CtTotal{} compared \sys{} replies, by run set: every one is
+\caption{All \CtTotal{} compared \sys{} replies, by configuration: every one is
 byte-identical to unmodified \lgm{}'s reply to the same question
-(\CtMismatch{} mismatches). The repeat run was made on E2B only}
+(\CtMismatch{} mismatches)}
 \label{tab:counts}
 \centering\footnotesize
 \input{t13_table}
@@ -1161,7 +1162,7 @@ from the context, three positions verified per weight pass, and the shared
 prompt prefix restored rather than recomputed---cuts module energy per token
 by 17--19\,\% and decodes \EtwoSpG$\times$ and \EfourSpG$\times$ faster on
 E2B and E4B (\EtwoJsav--\EfourJsav\,\% less energy than \lc{} on the same
-weights), with all 1{,}900 tested replies byte-identical under greedy decoding
+weights), with all \CtTotal{} tested replies byte-identical under greedy decoding
 on this board and build. The configuration was chosen from logged replies and
 a one-minute measurement, and the same model tells another board whether it
 pays. How much a deployment saves depends on how much its replies copy their
