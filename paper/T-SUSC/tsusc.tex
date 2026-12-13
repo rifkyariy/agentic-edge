@@ -1098,10 +1098,12 @@ cost $c$ on the target board, replay acceptance on its logged replies, and
 let Eqs.~\eqref{eq:speedup} and~\eqref{eq:energy} say whether drafting pays
 and at which width. Any engine with a batched verify can take
 context-derived drafts, and any engine with ring-buffered sliding-window
-caches would need the snapshot treatment we describe. The same checkpoints reach comparable
-accuracy on a Raspberry~Pi~5 and an iPhone~15~Pro, with other engines and
-sensors, so not as an energy comparison (supplementary Sec.~S2); there the
-mechanisms would pay only with a batched verify.
+caches would need the snapshot treatment we describe. The same Gemma~4 checkpoints keep
+their accuracy on other edge devices: on a Raspberry~Pi~5 and an
+iPhone~15~Pro, with their own engines, accuracy stays within 2 points of the
+Jetson's (supplementary Sec.~S2). \sys{} changes no answer, so on the Jetson it
+inherits that accuracy; on those devices its mechanisms would need a batched
+verify to pay off.
 The quality standard generalizes too: when a change is meant to be exact,
 comparing outputs byte for byte against the unmodified engine is both stricter
 and cheaper than re-measuring accuracy within its noise.
