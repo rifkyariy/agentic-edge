@@ -25,10 +25,13 @@
 \newcommand{\sys}{CoPR}
 \newcommand{\ours}{\sys{}\,(ours)}
 % one palette for every figure (dataviz reference slots 1-2): blue = what CoPR
-% adds or reuses, orange = drafted tokens, grey = everything else; text stays black
+% adds or reuses, orange = drafted tokens, grey = everything else; text stays black.
+% Black-and-white safe: tintA is ~20 grey levels darker than tintN, drafted tokens
+% also carry a dashed border, and the model's own token a thick border.
+\newcommand{\cm}{\textcolor{serA}{\scriptsize$\blacksquare$}\ }  % algorithm: line added by CoPR
 \definecolor{serA}{HTML}{257DE0}\definecolor{serB}{HTML}{F47230}
-\colorlet{tintA}{serA!16}\colorlet{tintB}{serB!22}\colorlet{tintN}{black!7}
-\colorlet{oursbg}{serA!16}   % CoPR rows/columns in tables = the figures' blue tint
+\colorlet{tintA}{serA!25}\colorlet{tintB}{serB!22}\colorlet{tintN}{black!7}
+\colorlet{oursbg}{serA!25}   % CoPR rows/columns in tables = the figures' blue tint
 \newcolumntype{O}{>{\columncolor{oursbg}}c}
 \newcommand{\lc}{llama.cpp}
 \newcommand{\lgm}{little-gemma}
@@ -307,7 +310,7 @@ a token-counted context, and a 2{,}048-token answer budget).
 \begin{tikzpicture}[font=\scriptsize,
   box/.style={draw, rounded corners=1pt, align=center, minimum height=6.5mm, text width=19mm, inner sep=1.5pt},
   new/.style={box, fill=tintA},
-  host/.style={box, fill=tintN},
+  host/.style={box, fill=white},
   ar/.style={-{Stealth[length=1.5mm]}}, lab/.style={font=\tiny, fill=white, inner sep=0.5pt}]
 \node[host] (lm)   at (0,0)       {lm-eval / client};
 \node[host] (shim) at (2.65,0)    {shim: chat\\template};
@@ -383,9 +386,9 @@ and no draft model.
   tok/.style={draw,rounded corners=1pt,minimum height=4.4mm,minimum width=7.6mm,inner sep=1pt,font=\scriptsize\ttfamily},
   ctx/.style={tok,fill=tintN},
   key/.style={tok,fill=tintA},
-  cp/.style={tok,fill=tintB},
-  ok/.style={tok,fill=tintB},
-  new/.style={tok,fill=black!18},
+  cp/.style={tok,fill=tintB,dashed,line width=0.6pt},
+  ok/.style={tok,fill=tintB,dashed,line width=0.6pt},
+  new/.style={tok,fill=white,line width=1.1pt},
   lab/.style={font=\scriptsize,anchor=east},
   >={Latex[length=1.6mm]}, node distance=0.6mm]
 % row 1: earlier in the context
@@ -439,27 +442,30 @@ both drafts hold, so one pass yields three tokens.}
 Algorithm~\ref{alg:copr} gives the whole request loop.
 
 \begin{algorithm}[t]
-\caption{\sys{} serving one request (switches \texttt{-reuse -ngram -block}~$B$)}
+\caption{\sys{} serving one request. Lines marked {\color{serA}$\blacksquare$}
+are what \sys{} adds; the rest is upstream \lgm{} (Table~\ref{tab:split}).
+The tail of $h$ is its last 3 tokens (else 2); no draft is made while the
+model is thinking.}
 \label{alg:copr}
 \footnotesize
 \begin{algorithmic}[1]
 \Require prompt tokens $x_{1..n}$; snapshot tokens $s$ (possibly empty)
-\If{$|s|>0$ \textbf{and} $s$ is a prefix of $x$} \Comment{exact match only}
-  \State restore KV rows and rings of $s$; $\mathit{pos}\gets|s|$
+\If{\cm $s$ is a non-empty prefix of $x$} \Comment{exact match only}
+  \State \cm restore $s$'s KV rows and whole rings; $\mathit{pos}\gets|s|$
 \Else
-  \State $q\gets$ start of $x$'s final user turn
-  \If{$q\ge 64$} prefill $x_{1..q}$; save snapshot; $s\gets x_{1..q}$; $\mathit{pos}\gets q$ \EndIf
+  \State \cm $q\gets$ start of $x$'s final user turn
+  \If{\cm $q\ge 64$} prefill $x_{1..q}$; save $s\gets x_{1..q}$; $\mathit{pos}\gets q$ \EndIf
 \EndIf
 \State prefill $x_{\mathit{pos}+1..n}$; $y\gets$ greedy token; $h\gets x\,\Vert\,y$
 \While{$y\notin\{\text{EOT},\text{EOS}\}$ \textbf{and} fewer than 2{,}048 tokens emitted}
-  \State $d\gets$ tokens after the latest earlier match in $h$ of its last 3 tokens, else last 2 (at most $B{-}1$) \Comment{empty while thinking}
+  \State \cm $d\gets$ $\le B{-}1$ tokens after an earlier copy of $h$'s tail
   \If{$d$ is empty}
     \State $y\gets$ one plain decode step \Comment{fallback}
   \Else
-    \State pad $[y,d]$ to $B$ by repeating its last token
-    \State one batched pass over the $B$ positions gives the greedy token after each
-    \State accept the longest prefix of $d$ that equals those greedy tokens, then the model's own next token
-    \State emit the accepted tokens; $y\gets$ the last one \Comment{rejected positions are not emitted}
+    \State \cm pad $[y,d]$ to $B$ by repeating its last token
+    \State one pass: greedy token at each of the $B$ positions
+    \State keep matching tokens of $d$, then the model's own
+    \State emit the kept tokens; $y\gets$ the last one
   \EndIf
   \State append the emitted tokens to $h$
 \EndWhile
