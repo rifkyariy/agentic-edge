@@ -23,6 +23,10 @@ IEEE IoT Journal rejected the paper on 13 Dec 2026. We are revising it, most lik
 - Label every predicted number as predicted (replay / Eq. 2), separately from measured numbers.
 - Some suggestions in the plans are marked as guesses (e.g., why llama.cpp width 3 never drafted). Verify them before writing them into the paper.
 
+## Title (T-SUSC, chosen 2026-12-14)
+
+Same Answers, Less Energy: Byte-Identical Speculative Decoding and Prefix Reuse for Gemma 4 on a 15 W Edge GPU. Running head: Same Answers, Less Energy for Gemma 4 on a 15 W Edge GPU. Keep "Gemma 4" (author decision); avoid absolute words such as "never" or "exact" (R2, R3, R5).
+
 ## Key facts from the submitted paper
 
 - Board: Jetson Orin Nano 8 GB, 15 W mode, GPU 612 MHz, CPU 1,497.6 MHz caps.
