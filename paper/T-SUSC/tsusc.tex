@@ -156,19 +156,16 @@ that shows where the saving matters and where idle power dominates
 
 \textbf{Speculative decoding.} A drafter proposes $k$ tokens; the target model
 scores all of them in one pass and keeps the longest prefix it agrees
-with~\cite{leviathan2023,chen2023}. Drafters range from small models to extra
-heads (Medusa~\cite{medusa}, EAGLE~\cite{eagle}) and model-free schemes such as
-lookahead decoding~\cite{lookahead} and prompt-lookup decoding~\cite{pld}, which
-copies the continuation of an earlier $n$-gram match; LLMA~\cite{llma} copies
-spans from reference documents and SuffixDecoding~\cite{suffixdecoding} matches
-against suffix trees of earlier outputs, REST~\cite{rest} retrieves drafts from
-a datastore, and ANPD~\cite{anpd} adapts its $n$-gram drafting at run time.
-\lc{} itself ships several $n$-gram drafting modes
-(\texttt{-{}-spec-type ngram-*}). With greedy verification
-the output is exactly the greedy output; only the number of target passes per
-token changes. On edge devices, LLMCad~\cite{llmcad} and EdgeLLM~\cite{edgellm}
-speculate with a small resident draft model to run a larger target; we use no
-draft model and keep the board's single target.
+with~\cite{leviathan2023,chen2023}. With greedy verification the output is
+the greedy output; only the number of passes per token changes. Drafts come
+from small models or trained heads (Medusa~\cite{medusa}, EAGLE~\cite{eagle}),
+or, at no training or memory cost, from text already seen: prompt
+lookup~\cite{pld} copies what followed an earlier $n$-gram match, and
+lookahead~\cite{lookahead}, LLMA~\cite{llma}, REST~\cite{rest},
+ANPD~\cite{anpd} and SuffixDecoding~\cite{suffixdecoding} vary the source
+(Table~\ref{tab:related}). \lc{} ships $n$-gram drafting too
+(\texttt{-{}-spec-type ngram-*}). On edge devices, LLMCad~\cite{llmcad} and
+EdgeLLM~\cite{edgellm} run a small resident draft model; we add no model.
 
 \textbf{Prefix caching.} Serving systems reuse the KV state of shared prompt
 prefixes (vLLM~\cite{vllm}, SGLang's RadixAttention~\cite{sglang}); \lc{}'s
@@ -176,13 +173,11 @@ server keeps the previous request's cache and reuses its longest common prefix.
 Gemma's sliding-window layers complicate this: vLLM's hybrid KV manager treats a
 sliding-window prefix as a hit only while the last window of it stays
 cached~\cite{vllmhybrid}, and a runtime that stores those layers as ring buffers
-overwrites prefix rows as a reply grows.
-
-Table~\ref{tab:related} compares these methods with \sys{}. Most target
-datacenter GPUs: the prefix caches assume paged or radix-tree KV memory, and
-trained heads add resident weights, so configuring them would not give a
-model-free, output-preserving change that fits in \lgm{}'s ring-buffer cache
-on an 8\,GB board.
+overwrites prefix rows as a reply grows. Most of these systems target
+datacenter GPUs: their prefix caches assume paged or radix-tree KV memory, and
+trained heads add resident weights, so none of them, as configured there,
+gives a model-free, output-preserving change that fits \lgm{}'s ring-buffer
+cache on an 8\,GB board.
 
 \begin{table}[t]
 \caption{Related acceleration methods. All drafting methods keep greedy output
@@ -224,24 +219,20 @@ through model size or quantization. Speculative decoding promises energy
 savings with the output unchanged, but a benchmark across draft strategies
 found that lower latency does not automatically mean lower energy: a
 draft-model setup could use more energy than plain decoding~\cite{dutta2026specenergy}.
-Our question is the edge counterpart with the output held fixed: how much
-energy a model-free drafter and prefix reuse save on a 15\,W board, measured
-in the same run as accuracy.
+We ask the edge counterpart with the output held fixed: which configuration
+saves energy on a 15\,W board, and how much, measured in the same run as
+accuracy.
 
 \textbf{\lgm{}.} \lgm{} (MIT licence) trades generality for one model family:
 a CUDA graph captured once per token, fused Gemma-specific kernels, aligned
 K-quant weight loads, on-device greedy selection and ring-buffered
 sliding-window caches~\cite{littlegemma,littlegemmarepo}. Its authors target
-voice latency. Two of its features are the base \sys{} builds on. First,
-\lgm{} has a batched verify (built for Gemma~4's draft heads): one forward
-pass over a configurable number of positions that keeps a token only where it
-equals the greedy choice; \sys{} feeds it drafts taken from the context. Second, \lgm{} saves and restores the KV state of a
-fixed system prompt, copying every layer's rows---for a ring layer, the whole
-ring---so the snapshot is already exact for sliding-window caches; \sys{}
-re-keys that snapshot per request. \sys{} adds what turns these into speed: a drafter
-that finds drafts in the context, a verify width matched to the board's cost
-curve, and per-request snapshot keying with buffers allocated once. The authors are not affiliated
-with the \lgm{} authors, and the patch has not been submitted upstream.
+voice latency. It already has the two pieces \sys{} configures: a batched
+verify, built for Gemma~4's draft heads, that keeps a token only where it
+equals the greedy choice, and a snapshot of a fixed system prompt's KV state
+that copies each ring layer whole, so it is exact for sliding-window caches.
+Table~\ref{tab:split} lists what \sys{} adds. We are not affiliated with the
+\lgm{} authors, and the patch has not been submitted upstream.
 
 % ===========================================================================
 \section{Where the Time Goes}\label{sec:where}
@@ -295,18 +286,16 @@ only 1.0\,\% of tokens, too little to pursue.
 % ===========================================================================
 \section{Design}\label{sec:design}
 
-\sys{} is built into the open-source \lgm{} engine~\cite{littlegemmarepo}:
-the \lgm{} and \sys{} rows in this paper run the same program, and three
-switches turn \sys{} on: \texttt{-ngram} (context drafting), \texttt{-reuse}
-(prefix reuse) and \texttt{-block}~$B$ (the verify width). Both rows also carry
-what the benchmark needs: the server accepts a fully rendered chat prompt and
-tokenizes it whole, counts its context budget in tokens, and allows replies of
-2{,}048 tokens instead of 1{,}024, the benchmark's answer budget. No change
-touches the GPU kernels, sampling or the tokenizer, which is what we expect
-to keep replies byte-identical; Sec.~\ref{sec:exact} states what was tested.
-Fig.~\ref{fig:arch} shows how a request flows through the system, and
-Table~\ref{tab:split} separates what upstream \lgm{} already had from what
-\sys{} adds.
+\sys{} is a configuration of the open-source \lgm{}
+engine~\cite{littlegemmarepo}: the \lgm{} and \sys{} rows in this paper run
+the same program, and three switches select \sys{}: \texttt{-ngram} (context
+drafting), \texttt{-block}~$B$ (the verify width, 3 on this board) and
+\texttt{-reuse} (prefix reuse). No change touches the GPU kernels, sampling or
+the tokenizer, which is what we expect to keep replies byte-identical;
+Sec.~\ref{sec:exact} states what was tested. Fig.~\ref{fig:arch} shows a
+request's path, and Table~\ref{tab:split} separates what \lgm{} already had,
+what \sys{} adds, and what only the benchmark needs (a whole rendered prompt,
+a token-counted context, and a 2{,}048-token answer budget).
 
 \begin{figure}[t]
 \centering
@@ -369,21 +358,18 @@ Limits & context budget in tokens; reply cap 2{,}048 (upstream 1{,}024) \\
 \end{tabular}
 \end{table}
 
-\textbf{Why it improves performance.} \lgm{}'s kernels are already tuned---it
-outpaces \lc{} on this board---so its remaining cost is work it repeats, and
-\sys{} removes exactly that. First, every decode step reads all of the model's
-weights to emit a single token. A width-3 verify checks three positions in one
-such pass for 1.47 times the cost of a plain step (Table~\ref{tab:sweep}), and
-chain-of-thought replies copy so much of their context that a drafted step
-gains 0.90 extra tokens on average on E2B (Table~\ref{tab:sweep}): more tokens per weight pass is
-faster decoding. Second, every MMLU-Pro request opens with the same few-shot
-prefix, which \lgm{} prefills from scratch each time; restoring it from a
-snapshot cuts the prompt tokens computed per question from \EtwoPrmG{} to
-\EtwoPrmA{} (Table~\ref{tab:main}). Together they make \lgm{} decode \EtwoSpG$\times$ (E2B) and
-\EfourSpG$\times$ (E4B) faster and lower energy per token by 17\,\% and
-19\,\% (Sec.~\ref{sec:results}, Table~\ref{tab:main}), with all tested replies byte-identical, nothing
-retrained, no draft model, and one saved prefix as the only added memory on an
-8\,GB board that already holds the model.
+\textbf{Why this configuration saves energy.} \lgm{}'s kernels are already
+tuned, so what is left is work it repeats. Every decode step reads all of the
+model's weights to emit one token; a width-3 verify checks three positions in
+one such pass for 1.47 times the cost of a plain step, and a drafted step
+gains 0.90 extra tokens on average on E2B (Table~\ref{tab:sweep}). More
+tokens per weight pass is faster decoding, and since module power barely
+changes (Sec.~\ref{sec:results}), less time per token is less energy per
+token. Every MMLU-Pro request also opens with the same few-shot prefix, which
+\lgm{} prefills from scratch; restoring it from a snapshot cuts the prompt
+tokens computed per question from \EtwoPrmG{} to \EtwoPrmA{}
+(Table~\ref{tab:main}). The cost is one saved prefix in memory: no training
+and no draft model.
 
 \begin{figure}[t]
 \centering
@@ -526,29 +512,24 @@ at the snapshot position---and rewritten on restore.}
 \end{figure}
 
 \subsection{Shared-prefix KV reuse}
-Figure~\ref{fig:reuse} shows the mechanism. Prompts for one MMLU-Pro subject share a system turn and five few-shot pairs
-(1--2k tokens) and differ only in the final user turn. Upstream \lgm{} saves one
-snapshot, of a system prompt fixed at start-up. \sys{} instead keys it on each
-request: when a request does not start with the cached prefix, it prefills up
-to the start of its final user turn, saves the KV state there through
-\lgm{}'s own save routine, and continues; the next request that begins with
-exactly those tokens restores it and prefills only its own question. That
-routine already handles rings correctly: global-attention layers keep every
-row, and sliding-window rings, which wrap during a long reply, are copied whole,
-so restore rewrites their exact content at the snapshot position. Because
-upstream allocated fresh buffers on every save---once per process for a fixed
-system prompt, but once per subject change here---\sys{} allocates them once
-(39\,MiB on E2B) and reuses them. With one snapshot, reuse depends on request
-order: lm-eval sends each subject's questions together, so the snapshot is
-restored on 85--86 of every 100 requests and missed once per subject change; an
-order that interleaved subjects would miss on almost every request.
-The rules are simple. The key is the exact token sequence the snapshot holds:
-it is restored only if the new prompt begins with all of those tokens, never on
-a partial match. There is one slot, and a miss replaces it, unless the new prefix is under 64 tokens, which is not worth a copy and is not saved. The snapshot lives
-in process memory only, so it cannot outlive the loaded model or its settings:
-changing either means restarting the engine, which discards it. Saving and
-restoring take \todo{save/restore time from new logs} (not recorded in the
-runs reported here).
+Figure~\ref{fig:reuse} shows the mechanism. Prompts for one MMLU-Pro subject
+share a system turn and five few-shot pairs (1--2k tokens) and differ only in
+the final user turn. Upstream \lgm{} snapshots one system prompt fixed at
+start-up; \sys{} keys the snapshot on each request. A request that does not
+begin with the cached prefix prefills up to its final user turn, saves the KV
+state there with \lgm{}'s own routine (which copies ring layers whole, so the
+snapshot is exact), and continues; the next request that begins with exactly
+those tokens restores it and prefills only its question. \sys{} allocates the
+snapshot buffers once (39\,MiB on E2B) instead of on every save.
+The rules: the key is the snapshot's exact token sequence, restored only when
+the new prompt begins with all of it; there is one slot, and a miss replaces
+it unless the new prefix is under 64 tokens; and the snapshot lives in process
+memory, so a model or settings change, which restarts the engine, discards it.
+With one slot, reuse depends on request order: lm-eval sends each subject's
+questions together, so the snapshot is restored on 85--86 of every 100
+requests, while an order that interleaved subjects would miss on almost every
+request. Saving and restoring take \todo{save/restore time from new logs} (not
+recorded in the runs reported here).
 
 \subsection{When the output cannot change, and how we check}\label{sec:exact}
 A draft token is kept only where it equals the verify pass's greedy choice, and
@@ -608,7 +589,7 @@ exactly this kind, altered 90--93\,\% of replies (Sec.~\ref{sec:lcngram}). The
 1{,}900 compared replies cover 300 distinct MMLU-Pro questions, each asked of
 both models (Sec.~\ref{sec:results}).
 
-\textbf{Energy and speed.} A 1\,Hz sampler reads the Jetson's on-module INA3221
+\textbf{Energy.} A 1\,Hz sampler reads the Jetson's on-module INA3221
 power monitor, rail \texttt{VDD\_IN}, which NVIDIA defines as total module
 power~\cite{nvjetsonpower}, together with GPU and CPU utilization and frequency, temperatures,
 throttle flags and memory. Energy is the trapezoidal integral over the
@@ -621,7 +602,9 @@ and by a steady 25\,\% on an Orin Nano against an external meter, the same
 within 1\,\% for GPU and CPU inference~\cite{liao2026}. Every energy comparison in
 this paper is a ratio between engines on the same board, sensor and power mode,
 which such a near-constant scale factor cancels; the absolute joules are module
-energy, below board or wall energy. Rates are
+energy, below board or wall energy.
+
+\textbf{Speed.} Rates are
 pooled ratios ($\sum$tokens$/\sum$time) of each engine's own per-request
 timings; with drafting on, decode time is the whole generation phase, verify
 passes included, and the token count is the tokens emitted. Wall time per
@@ -765,87 +748,7 @@ less than \lc{}, and 17\,\% and 19\,\% less than \lgm{}. The gain is larger on
 E4B against \lc{} because \lgm{}'s own decode advantage is larger there
 (all figures in Table~\ref{tab:main}).
 
-\subsection{Energy at node level: idle power}\label{sec:duty}
-Energy per token hides the board's idle floor. Between requests the module
-draws \DcEtwoGPidle\,W, \DcEtwoIdleDay\,kJ a day before any request is
-served. Per E2B request, \sys{} uses \DcEtwoAEreq\,J against \lgm{}'s
-\DcEtwoGEreq\,J (\DcEfourAEreq{} vs.\ \DcEfourGEreq\,J on E4B), of which
-\DcEtwoAEdyn{} and \DcEtwoGEdyn\,J are above idle. A node's daily energy is
-\begin{equation}\label{eq:day}
-E_{\text{day}}(N) = P_{\text{idle}}\,(86{,}400\,\text{s} - N\,t_{\text{req}}) + N\,E_{\text{req}},
-\end{equation}
-for $N$ requests a day of mean duration $t_{\text{req}}$. Fig.~\ref{fig:duty}
-plots the saving against $N$ up to the load at which \lgm{} is busy all day
-(\DcEtwoNmax{} E2B or \DcEfourNmax{} E4B requests of this kind). At 100
-requests a day \sys{} saves only \DcEtwoSaveHundred\,\% (E2B) and
-\DcEfourSaveHundred\,\% (E4B) of daily module energy; at full load,
-\DcEtwoSaveMax\,\% and \DcEfourSaveMax\,\%. A lightly used node is dominated
-by idle power, and there the larger lever is putting the board to sleep;
-\sys{} matters where the model is busy.
-
-\begin{figure}[t]
-\centering
-\input{t69_fig}
-\caption{Daily module energy saved by \sys{} over \lgm{} (Eq.~\ref{eq:day}),
-from the measured idle power and per-request energy of the MMLU-Pro runs,
-up to the load at which \lgm{} is busy all day. A model, not a measurement of
-a deployed node.}
-\label{fig:duty}
-\end{figure}
-
-\subsection{Against \lc{}'s own $n$-gram drafting}\label{sec:lcngram}
-
-\begin{table}[t]
-\caption{\lc{}'s own $n$-gram drafting against \sys{}, E2B, subset s1 ($n{=}100$). ``Exact'': replies identical to the
-same engine without drafting (ref.: that engine itself; for \sys{}, \lgm{}).
-Bold: best per column; accuracy not bolded (no significant difference).}
-\label{tab:lcngram}
-\centering\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lcccc@{}}
-\toprule
-& Exact & Acc. & Decode & Wall \\
-& & (\%) & (tok/s) & (s/q) \\
-\midrule
-\lc{}, no drafting & ref.    & 56 & 23.04 & 27.9 \\
-\lc{} $n$-gram, width 3$^\S$ & n/a & 56 & 23.80 & 27.4 \\
-\lc{} $n$-gram, width 4 & 8/100   & 56 & 26.97 & 26.1 \\
-\lc{} $n$-gram, stock & 9/100   & 53 & 25.15 & 26.8 \\
-\rowcolor{oursbg}\ours, width 3 & \textbf{100/100} & 54 & \textbf{29.54} & \textbf{23.8} \\
-\bottomrule
-\multicolumn{5}{@{}l}{\footnotesize $^\S$ Never drafted (no draft logged in any request): a plain}\\
-\multicolumn{5}{@{}l}{\footnotesize \phantom{$^\S$} rerun, so exactness is not applicable (n/a).}\\
-\end{tabular}
-\end{table}
-
-\lc{} ships its own $n$-gram drafting, so the fair question is whether \sys{}
-beats \lc{} \emph{with} it. Table~\ref{tab:lcngram} runs it
-(\texttt{-{}-spec-type ngram-simple}) on subset s1 in
-three configurations: matched to \sys{} (3-token lookup, width~3), one width
-wider, and with \lc{}'s stock settings (12-token lookup, up to 48-token
-drafts). The width-3 setting never drafted: its server log records no
-accepted or rejected draft for any of the 100 requests, so that row is a plain
-rerun of \lc{} under pinned clocks, and it says nothing about drafting. Both
-settings that did draft lost exactness: only 8 and 9 of 100 replies match \lc{}
-without drafting, while decode rose 17\,\% and 9\,\% (up to 3 points of which
-may be the pinned clocks, Sec.~\ref{sec:method}). The likely mechanism is that
-the result of a GPU matrix product depends on how many tokens are in the batch:
-kernels choose different tilings and reduction orders for one token and for
-several, which breaks condition~(i) of Sec.~\ref{sec:design}. We did not
-isolate which \lc{} kernel is responsible. Accuracy is unaffected (56 vs.\
-56; four questions flip each way, exact McNemar $p{=}1.00$): the change is
-numerical, not a loss of quality, but it is a loss of exactness, and in no run
-that drafted was \lc{}'s $n$-gram drafting byte-exact. Against the fastest of
-these, \sys{} decodes 10\,\% faster (29.54 vs.\ 26.97\,tok/s) and finishes
-questions 9\,\% sooner, while its replies stay byte-identical. Over all 300 questions (Table~\ref{tab:main}) the
-picture holds on both models: \lc{} at width~4 changes 271 of 300 E2B replies
-and 280 of 300 E4B replies relative to its own plain decoding, with no significant
-accuracy difference (53.3 vs.\ 52.7\,\% and 65.0 vs.\ 66.0\,\%; McNemar $p{=}0.86$ and
-$0.69$), and decodes 16\,\% and 19\,\% faster than without drafting. \sys{}
-still decodes 1.11$\times$ and 1.28$\times$ faster than it, and answers
-questions 14\,\% and 23\,\% sooner.
-
-\subsection{Ablation}
+\subsection{Which settings matter}\label{sec:ablation}
 
 \begin{table}[t]
 \caption{Ablation, $n{=}300$ per row. The first row is \lgm{}; \sys{} with
@@ -877,7 +780,7 @@ ran with pinned clocks. Bold: best per column within a model.}
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:ablation} separates the two mechanisms. Prompt lookup alone
+Table~\ref{tab:ablation} shows which settings of the configuration matter. Prompt lookup alone
 delivers nearly all of the decode gain---29.51 against 29.52\,tok/s on E2B,
 17.82 against 17.67 on E4B, within the 1\,\% run-to-run spread---and most of
 the wall-clock and energy gain: $-$12\,\% and $-$18\,\% wall time per
@@ -885,37 +788,12 @@ question, $-$15\,\% and $-$17\,\% energy per token against \lgm{}. Reuse acts
 on prefill only: comparing the full system with lookup alone, it cuts prompt
 tokens processed by 73\,\% and adds a further 3\,\% on wall time and 2--3\,\%
 on energy per token. The two compose as their phases suggest, almost additively.
-Reuse alone cuts prompt tokens processed by 73\,\% and shortens each question
-by 4\,\% on E2B and 8\,\% on E4B, where prefill is slower. Its decode rates
+Reuse alone shortens each question by 4\,\% on E2B and 8\,\% on E4B, where
+prefill is slower. Its decode rates
 (25.81 and 15.47\,tok/s against \lgm{}'s \EtwoDecG{} and \EfourDecG{}, $+$1\,\%
 and $+$3\,\%) are within the pinned-clock bound of Sec.~\ref{sec:method}, as is
 part of its E2B wall-time gain; the full-system comparison above, both runs
 unpinned, is the cleaner measure of what reuse adds.
-
-\subsection{Overhead}\label{sec:overhead}
-Neither mechanism costs anything the run can feel. The prefix snapshot takes
-39\,MiB on E2B and 114\,MiB on E4B, 0.5\,\% and 1.4\,\% of the board's 8\,GB. A
-lookup that finds no match, the worst case since it scans the whole history at
-both $n$-gram lengths, took 17\,$\mu$s at a typical 2{,}100-token context and
-68\,$\mu$s at the full 8{,}192 on this board's CPU, against about 39\,ms for one
-E2B decode step: under 0.2\,\%. Peak memory in use on the module, over each
-run's working window, was \MemEtwoAPeak\,GiB for \sys{} on E2B against
-\MemEtwoGPeak\,GiB for \lgm{} and \MemEtwoLPeak\,GiB for \lc{}, and
-\MemEfourAPeak, \MemEfourGPeak{} and \MemEfourLPeak\,GiB on E4B,; \lc{} on E4B left only \MemEfourLHead\,GiB free.
-We did not check the logs for allocation failures. The real cost is the verify pass, next.
-
-\begin{table}[t]
-\caption{Request latency (s) over 300 MMLU-Pro questions per row: percentiles
-of warm requests; ``Cold'': mean first request of a run}
-\label{tab:latency}
-\centering\footnotesize
-\input{t33_table}
-\end{table}
-Faster decoding also shortens the tail: \sys{} cuts the P95 request latency
-from \LtEtwoGPninetyfive{} to \LtEtwoAPninetyfive\,s on E2B and from
-\LtEfourGPninetyfive{} to \LtEfourAPninetyfive\,s on E4B
-(Table~\ref{tab:latency}); the long tail is long chain-of-thought replies, not
-queueing, since requests are served one at a time.
 
 \subsection{Choosing the verify width}\label{sec:sweep}
 
@@ -1011,7 +889,13 @@ Eq.~\eqref{eq:speedup} predicts 1.14, 1.15 and 1.11$\times$ at widths 2--4,
 against 1.16, 1.17 and 1.12$\times$ measured over the sweep's no-drafting row:
 within 0.02, and in the same order, so the prediction picks the same width. Logged replies and a one-minute
 measurement of verify cost thus predict the speedup before any engine change is
-built or run.
+built or run. Applied to a board \sys{} does not run on, a Raspberry~Pi~5
+CPU, Eq.~\eqref{eq:speedup} gives a \emph{predicted, not measured}
+$\approx$1.45$\times$ decode at width~4 for prompt-lookup drafting in \lc{},
+and $\approx$1.1$\times$ at width~3; the supplementary material derives this
+and lists the same checkpoints on a Pi~5 and an iPhone~15~Pro, whose engines,
+quantizations, power sensors and thermal states differ from the Jetson's, so
+they are neither an engine nor an energy comparison.
 
 \textbf{From speed to energy.} If decoding dominates energy, energy per token
 scales with power over speed, so the predicted energy ratio is
@@ -1030,13 +914,7 @@ widths. E4B's speedup itself is predicted as well as E2B's (\PrEfourBBSpred{}
 vs.\ \PrEfourBBSmeas{}), so the miss lies in the power term; we have not
 isolated its cause, and with 1\,Hz sampling of a run-wide mean we cannot
 separate decode power from the rest of the window. We therefore claim the
-energy predictor for E2B only; on E4B it is conservative. Applied to a board \sys{} does not run on, a Raspberry~Pi~5
-CPU, it gives a \emph{predicted, not measured} $\approx$1.45$\times$ decode at width~4 for
-prompt-lookup drafting in \lc{}, and $\approx$1.1$\times$ at width~3; the
-supplementary material derives this and lists the same checkpoints on a Pi~5
-and an iPhone~15~Pro, whose engines, quantizations, power sensors and thermal
-states differ from the Jetson's, so they are neither an engine nor an energy
-comparison.
+energy predictor for E2B only; on E4B it is conservative.
 
 \begin{table}[t]
 \caption{Replayed prompt-lookup acceptance, in tokens per decode step, on
@@ -1069,25 +947,131 @@ questions copy their context as much as \lgm{}'s do; replies with the thinking
 channel on, which are 25\,\% longer, copy just as much on both models; and E4B
 copies somewhat less than E2B, consistent with its smaller measured gain.
 
+\subsection{Against \lc{}'s own $n$-gram drafting}\label{sec:lcngram}
+
+\begin{table}[t]
+\caption{\lc{}'s own $n$-gram drafting against \sys{}, E2B, subset s1 ($n{=}100$). ``Exact'': replies identical to the
+same engine without drafting (ref.: that engine itself; for \sys{}, \lgm{}).
+Bold: best per column; accuracy not bolded (no significant difference).}
+\label{tab:lcngram}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& Exact & Acc. & Decode & Wall \\
+& & (\%) & (tok/s) & (s/q) \\
+\midrule
+\lc{}, no drafting & ref.    & 56 & 23.04 & 27.9 \\
+\lc{} $n$-gram, width 3$^\S$ & n/a & 56 & 23.80 & 27.4 \\
+\lc{} $n$-gram, width 4 & 8/100   & 56 & 26.97 & 26.1 \\
+\lc{} $n$-gram, stock & 9/100   & 53 & 25.15 & 26.8 \\
+\rowcolor{oursbg}\ours, width 3 & \textbf{100/100} & 54 & \textbf{29.54} & \textbf{23.8} \\
+\bottomrule
+\multicolumn{5}{@{}l}{\footnotesize $^\S$ Never drafted (no draft logged in any request): a plain}\\
+\multicolumn{5}{@{}l}{\footnotesize \phantom{$^\S$} rerun, so exactness is not applicable (n/a).}\\
+\end{tabular}
+\end{table}
+
+\lc{} ships its own $n$-gram drafting, so the fair question is whether \sys{}
+beats \lc{} \emph{with} it. Table~\ref{tab:lcngram} runs it
+(\texttt{-{}-spec-type ngram-simple}) on subset s1 in
+three configurations: matched to \sys{} (3-token lookup, width~3), one width
+wider, and with \lc{}'s stock settings (12-token lookup, up to 48-token
+drafts). The width-3 setting never drafted: its server log records no
+accepted or rejected draft for any of the 100 requests, so that row is a plain
+rerun of \lc{} under pinned clocks, and it says nothing about drafting. Both
+settings that did draft lost exactness: only 8 and 9 of 100 replies match \lc{}
+without drafting, while decode rose 17\,\% and 9\,\% (up to 3 points of which
+may be the pinned clocks, Sec.~\ref{sec:method}). The likely mechanism is that
+the result of a GPU matrix product depends on how many tokens are in the batch:
+kernels choose different tilings and reduction orders for one token and for
+several, which breaks condition~(i) of Sec.~\ref{sec:design}. We did not
+isolate which \lc{} kernel is responsible. Accuracy is unaffected (56 vs.\
+56; four questions flip each way, exact McNemar $p{=}1.00$): the change is
+numerical, not a loss of quality, but it is a loss of exactness, and in no run
+that drafted was \lc{}'s $n$-gram drafting byte-exact. Against the fastest of
+these, \sys{} decodes 10\,\% faster (29.54 vs.\ 26.97\,tok/s) and finishes
+questions 9\,\% sooner, while its replies stay byte-identical. Over all 300 questions (Table~\ref{tab:main}) the
+picture holds on both models: \lc{} at width~4 changes 271 of 300 E2B replies
+and 280 of 300 E4B replies relative to its own plain decoding, with no significant
+accuracy difference (53.3 vs.\ 52.7\,\% and 65.0 vs.\ 66.0\,\%; McNemar $p{=}0.86$ and
+$0.69$), and decodes 16\,\% and 19\,\% faster than without drafting. \sys{}
+still decodes 1.11$\times$ and 1.28$\times$ faster than it, and answers
+questions 14\,\% and 23\,\% sooner.
+
+\subsection{Overhead and latency}\label{sec:overhead}
+Neither mechanism costs anything the run can feel. The prefix snapshot takes
+39\,MiB on E2B and 114\,MiB on E4B, 0.5\,\% and 1.4\,\% of the board's 8\,GB. A
+lookup that finds no match, the worst case since it scans the whole history at
+both $n$-gram lengths, took 17\,$\mu$s at a typical 2{,}100-token context and
+68\,$\mu$s at the full 8{,}192 on this board's CPU, against about 39\,ms for one
+E2B decode step: under 0.2\,\%. Peak memory in use on the module, over each
+run's working window, was \MemEtwoAPeak\,GiB for \sys{} on E2B against
+\MemEtwoGPeak\,GiB for \lgm{} and \MemEtwoLPeak\,GiB for \lc{}, and
+\MemEfourAPeak, \MemEfourGPeak{} and \MemEfourLPeak\,GiB on E4B; \lc{} on E4B left only \MemEfourLHead\,GiB free.
+We did not check the logs for allocation failures. The real cost of the
+configuration is the verify pass (Sec.~\ref{sec:sweep}).
+
+\begin{table}[t]
+\caption{Request latency (s) over 300 MMLU-Pro questions per row: percentiles
+of warm requests; ``Cold'': mean first request of a run}
+\label{tab:latency}
+\centering\footnotesize
+\input{t33_table}
+\end{table}
+Faster decoding also shortens the tail: \sys{} cuts the P95 request latency
+from \LtEtwoGPninetyfive{} to \LtEtwoAPninetyfive\,s on E2B and from
+\LtEfourGPninetyfive{} to \LtEfourAPninetyfive\,s on E4B
+(Table~\ref{tab:latency}); the long tail is long chain-of-thought replies, not
+queueing, since requests are served one at a time.
+
+\subsection{Energy at node level: idle power}\label{sec:duty}
+Energy per token hides the board's idle floor. Between requests the module
+draws \DcEtwoGPidle\,W, \DcEtwoIdleDay\,kJ a day before any request is
+served. Per E2B request, \sys{} uses \DcEtwoAEreq\,J against \lgm{}'s
+\DcEtwoGEreq\,J (\DcEfourAEreq{} vs.\ \DcEfourGEreq\,J on E4B), of which
+\DcEtwoAEdyn{} and \DcEtwoGEdyn\,J are above idle. A node's daily energy is
+\begin{equation}\label{eq:day}
+E_{\text{day}}(N) = P_{\text{idle}}\,(86{,}400\,\text{s} - N\,t_{\text{req}}) + N\,E_{\text{req}},
+\end{equation}
+for $N$ requests a day of mean duration $t_{\text{req}}$. Fig.~\ref{fig:duty}
+plots the saving against $N$ up to the load at which \lgm{} is busy all day
+(\DcEtwoNmax{} E2B or \DcEfourNmax{} E4B requests of this kind). At 100
+requests a day \sys{} saves only \DcEtwoSaveHundred\,\% (E2B) and
+\DcEfourSaveHundred\,\% (E4B) of daily module energy; at full load,
+\DcEtwoSaveMax\,\% and \DcEfourSaveMax\,\%. A lightly used node is dominated
+by idle power, and there the larger lever is putting the board to sleep;
+\sys{} matters where the model is busy.
+
+\begin{figure}[t]
+\centering
+\input{t69_fig}
+\caption{Daily module energy saved by \sys{} over \lgm{} (Eq.~\ref{eq:day}),
+from the measured idle power and per-request energy of the MMLU-Pro runs,
+up to the load at which \lgm{} is busy all day. A model, not a measurement of
+a deployed node.}
+\label{fig:duty}
+\end{figure}
+
 % ===========================================================================
 \section{Discussion and Limitations}\label{sec:limits}
 
 \subsection{Implications}
 
-\textbf{Implications for deployment.} Three results bear on edge nodes that
-host a language model, though we did not test a fielded system. An engine
-update that keeps the output byte-identical can be adopted without
-re-validating accuracy, under stated conditions: the application must depend
+\textbf{Adopting the configuration.} We did not test a fielded system, but
+three results bear on one. An engine configuration that keeps the output
+byte-identical can be adopted without re-validating accuracy, under stated
+conditions: the application must depend
 only on the model's text, and must use the same model file, tokenizer, chat
 template and greedy settings; and the byte-identity check must be repeated on
 each target board and engine build, since identity here is an empirical
 property of the kernels we tested, not a guarantee
 (Sec.~\ref{sec:design}). Under sampling, the distribution of outputs is
-preserved only if verification is changed accordingly, which we did not test. Lower energy per token reduces the energy of each
-request on a power-limited node. And because acceptance can be replayed from
-recorded replies, an operator can estimate the benefit for a node's own workload
-from its logs, with no device time. Both mechanisms are host-side changes, with
-a memory cost of at most 1.4\,\% of this board's RAM (Sec.~\ref{sec:overhead}).
+preserved only if verification is changed accordingly, which we did not
+test. The saving per request is real but, over a day, matters most on a busy
+node (Sec.~\ref{sec:duty}). And because acceptance can be replayed from
+recorded replies, an operator can estimate the benefit for a node's own
+workload from its logs before changing anything (Sec.~\ref{sec:predict}).
 
 \textbf{What re-validation costs.} Re-running this paper's accuracy
 evaluation (300 MMLU-Pro questions on both models) with \sys{} used
@@ -1112,12 +1096,14 @@ them; where the prefix itself is sensitive, the snapshot should be keyed per
 tenant or cleared when the tenant changes. We did not evaluate a multi-user
 setting.
 
-\textbf{What we expect to generalize.} We tested one engine on one board. We
-expect, but have not shown, that the two mechanisms carry over: any engine
-with a batched verify can take context-derived drafts, and any engine with
-ring-buffered sliding-window caches would need the snapshot treatment we
-describe. Whether the energy saving carries over depends on that engine's
-verify cost $c$ on its board, which Eq.~\eqref{eq:speedup} makes explicit.
+\textbf{What we expect to generalize.} We tested one engine on one board, so
+the configuration itself is specific to them. What we expect to carry over,
+without having shown it, is the way it was found: measure one verify pass's
+cost $c$ on the target board, replay acceptance on its logged replies, and
+let Eqs.~\eqref{eq:speedup} and~\eqref{eq:energy} say whether drafting pays
+and at which width. Any engine with a batched verify can take
+context-derived drafts, and any engine with ring-buffered sliding-window
+caches would need the snapshot treatment we describe.
 The quality standard generalizes too: when a change is meant to be exact,
 comparing outputs byte for byte against the unmodified engine is both stricter
 and cheaper than re-measuring accuracy within its noise.
@@ -1151,11 +1137,11 @@ pinned clocks, kept every reply byte-identical but sped requests up by only
 6\,\%, and is reported in the supplementary material. Acceptance depends on how much replies copy their context;
 multiple-choice chain-of-thought does so heavily, and open-ended generation may
 not---though the replay of Sec.~\ref{sec:where} measures this for any workload
-with recorded outputs (Table~\ref{tab:replay}). Under sampling, drafts are verified against samples and
-acceptance falls. \sys{} inherits \lgm{}'s scope, the Gemma~4 family on CUDA.
-All runs use the 15\,W mode; at the board's 25\,W mode verify cost, and so the
-best width, may differ. Power is on-module (\texttt{VDD\_IN}): consistent across runs, so
-engine ratios hold, but below board and wall power.
+with recorded outputs (Table~\ref{tab:replay}). Under sampling, drafts are
+verified against samples, and acceptance is expected to fall; we did not
+measure it. \sys{} inherits \lgm{}'s scope, the Gemma~4 family on CUDA. All
+runs use the 15\,W mode; at the board's 25\,W mode the verify cost, and so the
+best width, may differ.
 
 \section{Conclusion}
 Energy on an edge board can be saved without giving up accuracy. On a 15\,W
