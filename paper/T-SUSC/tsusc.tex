@@ -499,7 +499,7 @@ cheap (Sec.~\ref{sec:overhead}).
 \foreach \i in {0,...,11} {
   \node[draw,minimum width=3.4mm,minimum height=3.6mm,inner sep=0pt,fill=orange!25] (r\i) at (0.2+\i*0.36,-2.82) {};
 }
-\node[font=\scriptsize,anchor=north,align=center] at ($(r5.south)+(0.18,-0.05)$) {position $p$ $\to$ row $p \bmod (W{+}16)$, so a long reply wraps;\\saved \emph{whole} at the snapshot};
+\node[font=\scriptsize,anchor=north,align=center] at ($(r5.south)+(0.18,-0.05)$) {position $p$ $\to$ row $p \bmod (W{+}768)$, so a long reply wraps;\\saved \emph{whole} at the snapshot};
 \end{tikzpicture}}
 \caption{Shared-prefix KV reuse. A request that misses the cached prefix saves
 the KV state at the start of its final user turn; the next request whose
@@ -507,7 +507,10 @@ prompt begins with exactly those tokens restores it and prefills only its
 question. Global-attention rows below the snapshot are never overwritten by
 later positions of the same subject, but the sliding-window layers are rings
 that a long reply wraps over, so the ring is stored whole---its exact content
-at the snapshot position---and rewritten on restore.}
+at the snapshot position---and rewritten on restore. Each ring holds the
+window $W{=}512$ plus 768 spare rows for a batched prefill chunk, 1{,}280 rows
+in all; the logged snapshot sizes, 39.0\,MiB (E2B) and 114.0\,MiB (E4B), match
+exactly this layout.}
 \label{fig:reuse}
 \end{figure}
 
@@ -1159,8 +1162,9 @@ idle power dominates.
 
 \textbf{Future work.} Three extensions follow directly. First, prefix reuse
 that does not depend on request order: longest-common-prefix matching with
-ring checkpoints at turn boundaries, since a sliding-window ring of $W{+}16$
-rows can rewind only 16 positions. Second, energy measured at the wall with an
+ring checkpoints at turn boundaries, since a sliding-window ring of
+$W{+}768$ rows can rewind at most 767 positions, fewer than a long reply
+writes. Second, energy measured at the wall with an
 external meter, across the board's power modes, to find the energy-optimal
 verify width per mode. Third, other boards and engines, and sampled rather
 than greedy decoding.

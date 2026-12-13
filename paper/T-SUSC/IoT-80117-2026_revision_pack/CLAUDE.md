@@ -30,7 +30,7 @@ IEEE IoT Journal rejected the paper on 13 Dec 2026. We are revising it, most lik
 - MMLU-Pro 5-shot CoT, 3 seeded subsets of 100 (n = 300).
 - Decode tok/s, E2B: llama.cpp 23.00 / little-gemma 25.58 / CoPR 29.52. E4B: 11.62 / 15.05 / 17.67.
 - J per generated token, E2B: 0.465 / 0.446 / 0.370. E4B: 0.965 / 0.838 / 0.676.
-- CoPR switches: -ngram -reuse -block 3. Ring rows = W+16. Snapshot 39 MiB (E2B), 114 MiB (E4B).
+- CoPR switches: -ngram -reuse -block 3. Ring rows = W+768 = 1,280 (W = 512; corrected 2026-12-14 from the logged snapshot sizes, the IoT-J paper said W+16). Snapshot 39 MiB (E2B), 114 MiB (E4B).
 - IoT-J paper: 2,100 byte-identical replies = 1,900 MMLU-Pro + 200 BFCL. T-SUSC draft: BFCL moved to the supplement, main text counts 1,900 over 300 questions; 224 width-sweep replies separate.
 - Repository: https://github.com/rifkyariy/agentic-edge
 

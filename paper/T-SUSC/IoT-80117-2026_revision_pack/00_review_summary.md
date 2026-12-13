@@ -52,7 +52,7 @@ See `04_conflicts.md`. The main ones:
 - Sec. I says the width is chosen "before any device time", but Sec. VI-G needs a one-minute verify-cost measurement.
 - Sec. III describes the replay as a 3-gram lookup, but the live drafter falls back to 2-grams (Sec. IV-A).
 - Sec. VI-B says "board power" for a measurement taken on the module rail.
-- Fig. 2's ring has W+16 rows, so a snapshot can only rewind 16 positions. Reusing a shorter shared prefix (LCP) therefore needs ring checkpoints at turn boundaries or several snapshot slots. This is real new technical content for T04.
+- Fig. 2's ring has W+16 rows, so a snapshot can only rewind 16 positions. **Corrected 2026-12-14:** the ring is W+768 = 1,280 rows (see CHANGELOG), so it can rewind at most 767 positions; the conclusion below still holds because replies are longer. Reusing a shorter shared prefix (LCP) therefore needs ring checkpoints at turn boundaries or several snapshot slots. This is real new technical content for T04.
 
 ## Venue
 
