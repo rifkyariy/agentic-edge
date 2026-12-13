@@ -180,7 +180,7 @@ ANPD~\cite{anpd} and SuffixDecoding~\cite{suffixdecoding} vary the source
 (\texttt{-{}-spec-type ngram-*}). On edge devices, LLMCad~\cite{llmcad} and
 EdgeLLM~\cite{edgellm} run a small resident draft model; we add no model.
 
-\textbf{Prefix caching.} Serving systems reuse the KV state of shared prompt
+\textbf{Prefix caching.} Serving systems reuse the key--value (KV) attention state of shared prompt
 prefixes (vLLM~\cite{vllm}, SGLang's RadixAttention~\cite{sglang}); \lc{}'s
 server keeps the previous request's cache and reuses its longest common prefix.
 Gemma's sliding-window layers complicate this: vLLM's hybrid KV manager treats a
@@ -722,7 +722,9 @@ On both models, \sys{} answers all 300 questions with exactly \lgm{}'s replies
 further sets match too but are counted separately because they served other
 purposes: the 224 replies of the width sweep (Table~\ref{tab:sweep}), which
 selected the width, and a \CtRepeat-question E2B repeat run made to bound the
-effect of pinned clocks (Sec.~\ref{sec:method}). On E2B the total generated-token count is identical too
+effect of pinned clocks (Sec.~\ref{sec:method}). The 200 tool-call replies of
+the supplementary BFCL run matched as well; they are not counted because that
+run measured no energy and used pinned clocks. On E2B the total generated-token count is identical too
 (197{,}977), as byte identity requires. \sys{}'s accuracy is therefore \lgm{}'s:
 53.0\,\% on E2B against \lc{}'s 52.7\,\% (paired over the same questions,
 \McEtwoBonly{} right only under \lgm{} and \McEtwoAonly{} only under \lc{};
@@ -924,7 +926,8 @@ E4B MMLU-Pro, thinking & \lc{} (Pi) & 1.35--1.37 & 1.41--1.43 \\
 \multicolumn{4}{@{}l}{\footnotesize by replay. Every row uses the 5-shot chain-of-thought prompt; ``thinking''}\\
 \multicolumn{4}{@{}l}{\footnotesize is Gemma's separate thinking mode (\texttt{-rea on}), off unless stated.}\\
 \multicolumn{4}{@{}l}{\footnotesize $^\dagger$ Jetson Orin Nano; \sys{}'s replies are \lgm{}'s byte for byte. Measured}\\
-\multicolumn{4}{@{}l}{\footnotesize \phantom{$^\dagger$} live in \sys{} (width sweep): 1.42 at $B{=}3$, 1.49 at $B{=}4$.}
+\multicolumn{4}{@{}l}{\footnotesize \phantom{$^\dagger$} live in \sys{} (width sweep): 1.42 at $B{=}3$, 1.49 at $B{=}4$.}\\
+\multicolumn{4}{@{}l}{\footnotesize ``Pi'': replies recorded with \lc{} on a Raspberry~Pi~5 CPU (supplementary Sec.~S2).}
 \end{tabular}}
 \end{table}
 
@@ -1022,7 +1025,10 @@ served. Per E2B request, \sys{} uses \DcEtwoAEreq\,J against \lgm{}'s
 \begin{equation}\label{eq:day}
 E_{\text{day}}(N) = P_{\text{idle}}\,(86{,}400\,\text{s} - N\,t_{\text{req}}) + N\,E_{\text{req}},
 \end{equation}
-for $N$ requests a day of mean duration $t_{\text{req}}$. Fig.~\ref{fig:duty}
+for $N$ requests a day of mean duration $t_{\text{req}}$: the working window
+per request, without the 30\,s idle baselines that the wall time per question
+of Table~\ref{tab:main} includes, and on E4B divided by all 305 requests,
+re-sends included (Table~\ref{tab:main}, note~$d$). Fig.~\ref{fig:duty}
 plots the saving against $N$, from one request a day to the load at which
 \lgm{} is busy all day (\DcEtwoNmax{} E2B or \DcEfourNmax{} E4B requests of
 this kind), where each line ends. The curves stay nearly flat while idle
