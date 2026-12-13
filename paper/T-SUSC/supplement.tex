@@ -32,12 +32,27 @@ Section, table and equation numbers without an ``S'' refer to the main paper.
 Sections~S1 and~S2 were part of an earlier version of this work. They are kept
 here unchanged because they report runs that the main paper does not use for
 any energy claim: every run is reported, including ones outside the main
-argument. Section~S3 maps every table and figure of the main paper to its raw
+argument. Section~S3 tabulates the speedup model's sensitivity, and Section~S4 maps every table and figure of the main paper to its raw
 data and the script that computes it.
 
 \input{supplement-bfcl}
 
 \input{supplement-devices}
+
+\section{Sensitivity of the speedup model}\label{sec:sens}
+Table~\ref{tab:sens} shows how the predicted decode speedup $S$ of
+Eq.~\eqref{M-eq:speedup} moves with the fraction of drafted steps $m$, the
+accepted tokens per drafted step $a$ and the cost $c$ of a drafted step, taken
+at the measured costs of widths 2--4 (Table~\ref{M-tab:sweep}). $S>1$ exactly
+when $a>c-1$.
+
+\begin{table}[h]
+\caption{Predicted decode speedup $S$ over $m$, $a$ and the measured verify
+costs $c$ of widths 2--4}
+\label{tab:sens}
+\centering\footnotesize
+\input{t44_sensitivity}
+\end{table}
 
 \section{Where every number comes from}\label{sec:datamap}
 {\sloppy All paths are relative to the repository
@@ -65,7 +80,7 @@ Table~\ref{M-tab:lcngram} & \texttt{mmlupro100-ngram-*} & \texttt{benchmark/pape
 Table~\ref{M-tab:sweep} & \texttt{ae-sweep-*} (engine logs) & \texttt{benchmark/paper\_tables.py} \\
 Table~\ref{M-tab:counts}, Sec.~\ref{M-sec:results} statistics & lm-eval samples of the above & \texttt{rev/analysis/t13\_t15\_t16\_counts\_stats.py} \\
 Table~\ref{M-tab:latency}, thermal and memory text & \texttt{requests.csv}, \texttt{telemetry.csv.gz} & \texttt{rev/analysis/t20\_t41\_t33\_device.py} \\
-Table~\ref{M-tab:sens} & Eq.~\eqref{M-eq:speedup} and Table~\ref{M-tab:sweep} costs & \texttt{rev/analysis/t44\_sensitivity.py} \\
+Table~\ref{tab:sens} & Eq.~\eqref{M-eq:speedup} and Table~\ref{M-tab:sweep} costs & \texttt{rev/analysis/t44\_sensitivity.py} \\
 Eq.~\eqref{M-eq:energy} test & \texttt{ae-sweep-*}, main runs & \texttt{rev/analysis/t68\_t69\_energy.py} \\
 Fig.~\ref{M-fig:duty} & main runs' \texttt{summary.json} & \texttt{rev/analysis/t68\_t69\_energy.py} \\
 Re-validation energy & CoPR runs' \texttt{summary.json} & \texttt{rev/analysis/t70\_revalidation.py} \\

@@ -537,8 +537,8 @@ memory, so a model or settings change, which restarts the engine, discards it.
 With one slot, reuse depends on request order: lm-eval sends each subject's
 questions together, so the snapshot is restored on 85--86 of every 100
 requests, while an order that interleaved subjects would miss on almost every
-request. Saving and restoring take \todo{save/restore time from new logs} (not
-recorded in the runs reported here).
+request. These runs did not time saving and restoring separately; both are
+counted in the measured prefill time and energy.
 
 \subsection{When the output cannot change, and how we check}\label{sec:exact}
 A draft token is kept only where it equals the verify pass's greedy choice, and
@@ -669,8 +669,7 @@ pinned and an unpinned run are therefore not attributed to the engine.
 lm-eval & 0.4.13 (\texttt{367407e}) \\
 CUDA / arch & 13.2, \texttt{sm\_87} \\
 Kernel & Linux 6.8.12-1021-tegra \\
-JetPack / L4T & \todo{read from board} \\
-Model files & \todo{sha256 of both GGUFs} \\
+Model files & \texttt{gemma-4-E\{2,4\}B-it-qat-UD-Q4\_K\_XL.gguf} \\
 Power mode & 15\,W; GPU 612\,MHz, CPU 1{,}497.6\,MHz caps \\
 Subsets & seeds 20260918/19/20, ids in the repository \\
 \bottomrule
@@ -857,7 +856,7 @@ decode speedup is
 \begin{equation}\label{eq:speedup}
 S = \frac{1 + m\,a}{1 + m\,(c - 1)} .
 \end{equation}
-Table~\ref{tab:vars} collects the symbols. Eq.~\eqref{eq:speedup} predicts
+Eq.~\eqref{eq:speedup} predicts
 decode only. If prefill takes a share $p$ of request time and is unchanged,
 the request speedup is $1/\bigl(p + (1-p)/S\bigr)$; on MMLU-Pro $p$ is
 \PrefShareG\,\% for \lgm{} on E2B (Table~\ref{tab:where}), so the two nearly
@@ -868,33 +867,8 @@ token of its own, and that lookup, synchronization, rollback and prefill cost
 nothing; the lookup costs under 0.2\,\% of a step (Sec.~\ref{sec:overhead}),
 and prefill is outside decode by definition. For $m>0$, $S>1$ exactly when
 $a > c-1$: a drafted step must gain more tokens than its extra cost.
-Table~\ref{tab:sens} shows how $S$ moves with each input.
+The supplementary material tabulates how $S$ moves with each input.
 
-\begin{table}[t]
-\caption{Sensitivity of Eq.~\eqref{eq:speedup}: predicted decode speedup $S$
-over $m$, $a$ and the measured verify costs $c$ of widths 2--4}
-\label{tab:sens}
-\centering\footnotesize
-\input{t44_sensitivity}
-\end{table}
-
-\begin{table}[t]
-\caption{Symbols of the speedup model}
-\label{tab:vars}
-\centering\footnotesize
-\begin{tabular}{@{}cl@{}}
-\toprule
-Symbol & Meaning \\
-\midrule
-$B$ & verify width: positions checked in one batched pass \\
-$m$ & fraction of decode steps that carry a draft \\
-$a$ & drafted tokens accepted per drafted step, beyond the step's own \\
-$c$ & cost of a drafted (width-$B$) step, in plain decode steps \\
-$1{+}m\,a$ & tokens emitted per decode step \\
-$S$ & decode speedup over plain one-token decoding (Eq.~\ref{eq:speedup}) \\
-\bottomrule
-\end{tabular}
-\end{table}
 With the replayed $m$ and $a$ and the measured $c$ of Table~\ref{tab:sweep},
 Eq.~\eqref{eq:speedup} predicts 1.14, 1.15 and 1.11$\times$ at widths 2--4,
 against 1.16, 1.17 and 1.12$\times$ measured over the sweep's no-drafting row:
@@ -1191,6 +1165,5 @@ run-script argument bug were archived and re-run after the fix.
 \bibliography{refs}
 
 % Author biographies: added at acceptance (author decision 2026-12-14).
-
 
 \end{document}
