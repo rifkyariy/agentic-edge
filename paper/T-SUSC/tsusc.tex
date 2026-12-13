@@ -25,6 +25,10 @@
 \newcommand{\sys}{CoPR}
 \newcommand{\ours}{\sys{}\,(ours)}
 \definecolor{oursbg}{gray}{0.88}
+% one palette for every figure (dataviz reference slots 1-2): blue = what CoPR
+% adds or reuses, orange = drafted tokens, grey = everything else; text stays black
+\definecolor{serA}{HTML}{257DE0}\definecolor{serB}{HTML}{F47230}
+\colorlet{tintA}{serA!16}\colorlet{tintB}{serB!22}\colorlet{tintN}{black!7}
 \newcolumntype{O}{>{\columncolor{oursbg}}c}
 \newcommand{\lc}{llama.cpp}
 \newcommand{\lgm}{little-gemma}
@@ -301,8 +305,8 @@ a token-counted context, and a 2{,}048-token answer budget).
 \centering
 \begin{tikzpicture}[font=\scriptsize,
   box/.style={draw, rounded corners=1pt, align=center, minimum height=6.5mm, text width=19mm, inner sep=1.5pt},
-  new/.style={box, fill=blue!12},
-  host/.style={box, fill=gray!12},
+  new/.style={box, fill=tintA},
+  host/.style={box, fill=tintN},
   ar/.style={-{Stealth[length=1.5mm]}}, lab/.style={font=\tiny, fill=white, inner sep=0.5pt}]
 \node[host] (lm)   at (0,0)       {lm-eval / client};
 \node[host] (shim) at (2.65,0)    {shim: chat\\template};
@@ -376,11 +380,11 @@ and no draft model.
 \resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[
   tok/.style={draw,rounded corners=1pt,minimum height=4.4mm,minimum width=7.6mm,inner sep=1pt,font=\scriptsize\ttfamily},
-  ctx/.style={tok,fill=gray!8},
-  key/.style={tok,fill=blue!18},
-  cp/.style={tok,fill=orange!30},
-  ok/.style={tok,fill=green!25},
-  new/.style={tok,fill=green!45},
+  ctx/.style={tok,fill=tintN},
+  key/.style={tok,fill=tintA},
+  cp/.style={tok,fill=tintB},
+  ok/.style={tok,fill=tintB},
+  new/.style={tok,fill=black!18},
   lab/.style={font=\scriptsize,anchor=east},
   >={Latex[length=1.6mm]}, node distance=0.6mm]
 % row 1: earlier in the context
@@ -398,18 +402,18 @@ and no draft model.
 \node[key,right=of b0] (b1) {the};
 \node[key,right=of b1] (b2) {speed};
 \node[key,right=of b2] (b3) {is};
-\draw[decorate,decoration={brace,mirror,amplitude=2pt},thick,blue!60]
+\draw[decorate,decoration={brace,mirror,amplitude=2pt},thick,serA]
   ($(b1.south west)+(0,-0.03)$) -- ($(b3.south east)+(0,-0.03)$)
-  node[midway,below=1pt,font=\scriptsize,blue!70] {last 3 tokens};
-\draw[->,blue!60,thick] (b2.north) -- node[left,font=\scriptsize,blue!70]{1. match} (a2.south);
+  node[midway,below=1pt,font=\scriptsize,text=black] {last 3 tokens};
+\draw[->,serA,thick] (b2.north) -- node[left,font=\scriptsize,text=black]{1. match} (a2.south);
 % row 3: verify (drafts directly under their source)
 \node[lab] at (-0.15,-2.05) {verify input};
 \node[key] (v0) at (a3 |- 0,-2.05) {is};
 \node[cp]  (v1) at (a4 |- 0,-2.05) {4.5};
 \node[cp]  (v2) at (a5 |- 0,-2.05) {m/s};
-\draw[->,orange!80!black,thick] (a4.south) -- (v1.north);
-\draw[->,orange!80!black,thick] (a5.south) -- (v2.north);
-\node[font=\scriptsize,orange!80!black,anchor=west] at ($(a5.south east)!0.5!(v2.north east)+(0.1,0)$) {2. copy as draft};
+\draw[->,serB,thick] (a4.south) -- (v1.north);
+\draw[->,serB,thick] (a5.south) -- (v2.north);
+\node[font=\scriptsize,anchor=west] at ($(a5.south east)!0.5!(v2.north east)+(0.1,0)$) {2. copy as draft};
 \node[draw,dashed,rounded corners=2pt,fit=(v0)(v2),inner sep=1.6pt] (vb) {};
 \node[font=\scriptsize,anchor=east] at ($(vb.west)+(-0.05,-0.38)$) {3. one weight pass, $B{=}3$};
 % row 4: greedy outputs
@@ -419,7 +423,7 @@ and no draft model.
 \node[new] (o2) at (v2 |- 0,-2.85) {.};
 \foreach \i in {0,1,2} \draw[->,gray] (v\i.south) -- (o\i.north);
 \node[font=\scriptsize,anchor=west,align=left] at ($(o2.east)+(0.12,0)$)
-  {both drafts hold:\\[-1pt]3 tokens, one pass};
+  {both drafts hold, plus the\\[-1pt]model's own next token:\\[-1pt]3 tokens, one pass};
 \end{tikzpicture}}
 \caption{Prompt-lookup drafting with greedy verification. (1) The last three
 tokens of the reply are matched against their most recent earlier occurrence in
@@ -481,23 +485,23 @@ cheap (Sec.~\ref{sec:overhead}).
   >={Latex[length=1.6mm]}]
 % request k
 \node[lab] at (-0.1,0) {request $k$};
-\node[seg,fill=blue!15,minimum width=4.4cm,anchor=west] (pk) at (0,0) {system + 5 few-shot pairs (1.3k tok)};
-\node[seg,fill=gray!10,minimum width=1.5cm,anchor=west] (qk) at (pk.east) {question $k$};
-\draw[very thick,red!70] (pk.north east) ++(0,0.08) -- ++(0,-0.66);
-\node[font=\scriptsize,red!70,anchor=south] at ($(pk.north east)+(0,0.08)$) {snapshot};
+\node[seg,fill=tintA,minimum width=4.4cm,anchor=west] (pk) at (0,0) {system + 5 few-shot pairs (1.3k tok)};
+\node[seg,fill=tintN,minimum width=1.5cm,anchor=west] (qk) at (pk.east) {question $k$};
+\draw[very thick,black] (pk.north east) ++(0,0.08) -- ++(0,-0.66);
+\node[font=\scriptsize,anchor=south] at ($(pk.north east)+(0,0.08)$) {snapshot};
 % request k+1
 \node[lab] at (-0.1,-0.95) {request $k{+}1$};
-\node[seg,fill=blue!15,minimum width=4.4cm,anchor=west] (pk1) at (0,-0.95) {same tokens $\to$ \textbf{restore}, no compute};
-\node[seg,fill=gray!10,minimum width=1.5cm,anchor=west] (qk1) at (pk1.east) {question $k{+}1$};
+\node[seg,fill=tintA,minimum width=4.4cm,anchor=west] (pk1) at (0,-0.95) {same tokens $\to$ \textbf{restore}, no compute};
+\node[seg,fill=tintN,minimum width=1.5cm,anchor=west] (qk1) at (pk1.east) {question $k{+}1$};
 \node[font=\scriptsize,anchor=north] at (qk1.south) {only this is prefilled};
 % KV layout
 \node[lab] at (-0.1,-2.05) {global layers};
-\node[seg,fill=blue!15,minimum width=4.4cm,anchor=west,minimum height=3.6mm] (g) at (0,-2.05) {rows $0\ldots q{-}1$ saved};
+\node[seg,fill=tintA,minimum width=4.4cm,anchor=west,minimum height=3.6mm] (g) at (0,-2.05) {rows $0\ldots q{-}1$ saved};
 \node[seg,fill=white,minimum width=1.5cm,anchor=west,minimum height=3.6mm] at (g.east) {later rows};
 \node[lab] at (-0.1,-2.7) {sliding-window};
 \node[lab] at (-0.1,-2.95) {layers (ring)};
 \foreach \i in {0,...,11} {
-  \node[draw,minimum width=3.4mm,minimum height=3.6mm,inner sep=0pt,fill=orange!25] (r\i) at (0.2+\i*0.36,-2.82) {};
+  \node[draw,minimum width=3.4mm,minimum height=3.6mm,inner sep=0pt,fill=tintA] (r\i) at (0.2+\i*0.36,-2.82) {};
 }
 \node[font=\scriptsize,anchor=north,align=center] at ($(r5.south)+(0.18,-0.05)$) {position $p$ $\to$ row $p \bmod (W{+}768)$, so a long reply wraps;\\saved \emph{whole} at the snapshot};
 \end{tikzpicture}}
