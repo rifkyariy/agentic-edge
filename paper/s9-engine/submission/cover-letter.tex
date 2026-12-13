@@ -1,0 +1,58 @@
+\documentclass[11pt]{letter}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{url}
+\setlength{\parskip}{0.6em}
+\signature{Jenq-Shiou Leu\\Corresponding author, on behalf of all authors\\
+Department of Electronic and Computer Engineering\\
+National Taiwan University of Science and Technology, Taipei, Taiwan\\
+\texttt{jsleu@mail.ntust.edu.tw}}
+\address{}
+\date{\today}
+
+\begin{document}
+\begin{letter}{Editor-in-Chief\\IEEE Internet of Things Journal}
+\opening{Dear Editor-in-Chief,}
+
+We submit the manuscript \emph{``Never Compute Twice: Exact-Output Speedups for
+Gemma~4 on an IoT Edge GPU''} by Rifky Ari Yunanto, Jenq-Shiou Leu and Setya
+Widyawan Prakosa for consideration as a Regular Article in the IEEE Internet of
+Things Journal.
+
+\textbf{Why it matters for IoT.} Language-model agents increasingly run on the
+IoT edge node itself, where power is limited and every change to the model must
+be revalidated across deployed nodes. The usual ways to make such an agent
+faster---a smaller model, coarser quantization, a shorter chain of
+thought---all change what it says, and so trigger that revalidation. We show
+that on a 15\,W NVIDIA Jetson Orin Nano much of the available speed can be
+gained without changing a single output byte, so a faster engine can be
+deployed without revalidating the model.
+
+\textbf{Main results.} Our method, CoPR, extends the open-source Gemma~4 runtime
+little-gemma so that one weight pass emits several tokens copied from the
+context and a shared prompt prefix is computed once rather than per request.
+On Gemma~4 E2B and E4B it decodes 1.15$\times$ and 1.17$\times$ faster than
+little-gemma and uses 17--19\% less energy per token (1.28$\times$ and
+1.52$\times$, and 20--30\% less energy, against llama.cpp). All 2,100 replies
+compared, over 500 distinct MMLU-Pro and tool-calling prompts, are
+byte-identical to the unmodified engine's, while llama.cpp's own drafting
+changed 90--93\% of its replies. We also give a simple model that predicts the
+gain from logged replies before any device time is spent, and it matches the
+measured speedups within 0.02.
+
+\textbf{Reproducibility.} Speed, energy and output are measured in the same run,
+with the serving configuration captured while each run is live and failed runs
+kept. The supplementary material holds the code change and every raw record;
+one script recomputes all tables from them and checks each number against the
+manuscript.
+
+This manuscript is original, has not been published, and is not under
+consideration elsewhere. All authors have approved the submission and declare
+no conflict of interest.
+
+Thank you for considering our work.
+
+\closing{Sincerely,}
+\end{letter}
+\end{document}

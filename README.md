@@ -1,7 +1,7 @@
 # agentic-edge
 
 The code and data behind **"Never Compute Twice: Exact-Output Speedups for
-Gemma 4 on Edge Devices"** (R. A. Yunanto, NTUST), plus every other experiment
+Gemma 4 on an Edge GPU"** (R. A. Yunanto, NTUST), plus every other experiment
 the project ran on the way there.
 
 The paper asks how much speed an edge board offers **without changing a single
@@ -28,9 +28,8 @@ experiment's, generated from the same data: [`findings/TABLES.md`](findings/TABL
 - [Reproducing the paper](#reproducing-the-paper)
   - [1. Check the paper against the committed data (no hardware, 2 seconds)](#1-check-the-paper-against-the-committed-data)
   - [2. Re-run the experiments on a Jetson Orin Nano (~42 board-hours)](#2-re-run-the-experiments-on-a-jetson-orin-nano)
-  - [3. The other devices in Table VIII](#3-the-other-devices-in-table-viii)
+  - [3. The other devices in Sec. VIII](#3-the-other-devices-in-sec-viii)
   - [4. Table by table](#4-table-by-table)
-  - [5. Where the data and the manuscript disagree](#5-where-the-data-and-the-manuscript-disagree)
 - [Other experiments in this repository](#other-experiments-in-this-repository)
 - [Documentation](#documentation)
 
@@ -73,10 +72,9 @@ Table III — engines on the Jetson Orin Nano at 15 W, n=300 per cell
   E2B CoPR: decode tok/s                                     paper 29.52      here 29.52      ok
   ...
 every number matches the manuscript
-2 manuscript errata (the data is right, the paper's rounding is not): ...
 ```
 
-The exit status is 1 if any number differs. `--table 1|3|4|5|6|8|text|issues`
+The exit status is 1 if any number differs. `--table 1|3|4|5|6|devices|text|issues`
 prints a single table. To see every result as tables instead
 (per-run, per-subset, per-subject, reply identity between engines, the Pi,
 the iPhone, tinyGSM8k and the own suite), regenerate
@@ -373,15 +371,15 @@ decode within 0.8%. Energy per token can move by up to ±9% between days, with
 the board's idle floor and temperature (Sec. V), so compare energy only
 between runs made on the same day.
 
-### 3. The other devices in Table VIII
+### 3. The other devices in Sec. VIII
 
-Table VIII sets the Jetson result beside other deployments of the same
-checkpoint on the same 300 questions. Its rows compare deployments, not
+Sec. VIII sets the Jetson result beside other deployments of the same
+checkpoint on the same 300 questions. It compares deployments, not
 engines.
 
 **Raspberry Pi 5 (llama.cpp, CPU).** Committed in
 `findings/export/experiment-full.json.gz`, and checked by
-`paper_tables.py --table 8`. To re-run: llama.cpp `661643e`, CPU build with
+`paper_tables.py --table devices`. To re-run: llama.cpp `661643e`, CPU build with
 `GGML_NATIVE=ON`, the same GGUFs, eval venv at `~/Research/eval-venv`. Then
 per model and subset:
 
@@ -416,42 +414,22 @@ boards' energy.
 | **Table V**: ablation | `-lg-`, `-ae-ngram-`, `-ae-reuse-`, `-ae-full-`, both models × s1–s3 | 2.7, second block | `--table 5` |
 | **Table VI**: verify width | `ae-sweep-<model>-b{0,2,3,4}` | 2.7, fourth block | `--table 6` |
 | **Table VII**: replayed acceptance | little-gemma E2B (Jetson), Pi llama.cpp E2B/E4B (`findings/export/`), tinyGSM8k (`findings/stdbench/`) | `replay_lookup.py tokenize --via <board>` once, then offline | `benchmark/replay_lookup.py`; the token cache is not filled yet, and the Pi's thinking-on replies (one row) are not in the repo |
-| **Table VIII**: other devices | Jetson rows = Table III; Pi in `findings/export/`; iPhone in `findings/phone/` | §3 | `--table 8` |
+| **Table VIII**: agent-shaped prompts | [`findings/agentic/`](findings/agentic/README.md) | `bench_prompts.py`, `replay_dirs.py` | — |
+| **Sec. VIII**: other devices | CoPR rows of Table III; Pi in `findings/export/`; iPhone in `findings/phone/` | §3 | `--table devices` |
 | §III: 97% decode, 3.8× prefill, 17 capped replies | as Table I | — | `--table 1`, `--table text` |
 | §III: replay 1.29/1.41/1.48/1.52 tokens per pass | little-gemma E2B replies | as Table VII | `replay_lookup.py` |
 | §V: request-window energy, the repeat run, 612 MHz | CoPR and llama.cpp runs | — | `--table text` |
 | §VI-A–C: McNemar tests, 271/280 replies changed, speedup ratios | as Table III | — | `--table text` |
-| §VI-D: six `-reuse` runs failed at startup | `findings/runs/jetson/failed/` (server logs show the parse error) | — | — |
-| §VII: Pi batched-verify cost (132 / 140 ms) | llama.cpp `llama-batched-bench`, E2B, 3 threads, on the Pi | **output is on the Pi** | — |
+| Appendix: six `-reuse` runs failed at startup | `findings/runs/jetson/failed/` (server logs show the parse error) | — | — |
+| §VI-E: lookup scan 17 / 68 µs | the engine's `ngram_draft` from `ae.patch` | `little_gemma/lookup_cost.sh` on the Jetson | — |
+| §VIII: Pi batched-verify cost (132 / 140 ms) | llama.cpp `llama-batched-bench`, E2B, 3 threads, on the Pi | **output is on the Pi** | — |
 
 `replay_lookup.py` reimplements the replay from the paper's description
 (Sec. IV-A) and is tested against a brute-force scan. It needs Gemma 4 token
 ids, made once with llama.cpp's own tokenizer on a board and cached in
 `findings/replay/`; that cache is pending a free slot on the Jetson. Still
 only on the Pi, which is on loan: the thinking-on replies (one Table VII row)
-and the `llama-batched-bench` output (§VII).
-
-### 5. Where the data and the manuscript disagree
-
-`paper_tables.py` found these. The repository records the data as measured.
-Fix the paper, not the data.
-
-1. **Two rounding errata, both in Table IV.** The llama.cpp n-gram width-4
-   row's "above idle" is 0.22447 J, printed 0.225; it should be 0.224. CoPR
-   width 3's J/tok is 0.36947 J, printed 0.370; it should be 0.369. Both were
-   rounded twice. Table III's pooled 0.370 is correct.
-2. **Table IV's "llama.cpp n-gram, width 3" run never drafted.** Its
-   llama-server log has no draft-acceptance line on any of its 100 requests.
-   Width 4 has one on 100/100, stock settings on 94/100. So that row is a plain
-   llama.cpp rerun. Its "100/100 exact" and "+3%" say nothing about whether
-   width-3 drafting in llama.cpp is exact (`RESULTS.md` §7.8;
-   `paper_tables.py --table issues`).
-3. **The Oct 7–8 runs had the Jetson's clocks pinned.** These are all of
-   llama.cpp + n-gram, the reuse-only ablation, and the CoPR repeat. The CPU
-   sat at its 1,497.6 MHz cap instead of scaling, with the `jetson_clocks`
-   signature (`RESULTS.md` §7.7). The caps were the 15 W caps, as the paper
-   says, but the lock adds 5–9% energy. The paper's ±9% cross-day band puts
-   this down to the idle floor and temperature without naming the lock.
+and the `llama-batched-bench` output (§VIII).
 
 ---
 

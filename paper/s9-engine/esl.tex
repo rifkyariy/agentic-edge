@@ -1,4 +1,4 @@
-\documentclass[lettersize,journal]{IEEEtran}
+\documentclass[letterpaper,journal]{IEEEtran}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
@@ -39,10 +39,10 @@ d10702804@mail.ntust.edu.tw).}}
 Making an embedded language model faster usually changes what it says, which
 forces revalidation. We show that on a 15\,W edge GPU, an NVIDIA Jetson Orin Nano
 8\,GB, much of that speed can be bought without changing a single output byte.
-\sys{} (Context drafting with Prefix Reuse) is a host-side patch to the open
-Gemma~4 runtime \lgm{}: it feeds prompt-lookup drafts into \lgm{}'s existing
-batched verify and keys its existing prefix snapshot per request, without
-touching a kernel. All 2{,}100 \sys{} replies tested, over 500 distinct prompts,
+\sys{} (Context drafting with Prefix Reuse) extends the open Gemma~4 runtime
+\lgm{} so that one weight pass can emit several tokens copied from the context
+and a shared prompt prefix is computed once rather than for every request,
+without touching a kernel. All 2{,}100 \sys{} replies tested, over 500 distinct prompts,
 are byte-identical to unmodified \lgm{}'s, while on Gemma~4 E2B and E4B \sys{}
 decodes \EtwoSpG$\times$ and \EfourSpG$\times$ faster than \lgm{} and uses
 17--19\,\% less energy per token (\EtwoSpL$\times$, \EfourSpL$\times$
@@ -70,11 +70,11 @@ context itself---prompt-lookup decoding~\cite{pld}, LLMA~\cite{llma},
 SuffixDecoding~\cite{suffixdecoding}---needs no draft model, unlike the edge
 systems LLMCad~\cite{llmcad} and EdgeLLM~\cite{edgellm}. Prefix
 caching~\cite{vllm,sglang} skips known work, but sliding-window layers complicate
-it~\cite{vllmhybrid}. We propose no new drafting algorithm. \lgm{} (MIT licence)
+it~\cite{vllmhybrid}. \lgm{} (MIT licence)
 already ships a batched verify, built for Gemma~4's draft heads, and a KV snapshot
-of a fixed system prompt that copies sliding-window rings whole. We contribute a
-144-line host-side patch that feeds context drafts into that verify and keys
-that snapshot per request; byte identity as the quality standard; a same-run
+of a fixed system prompt that copies sliding-window rings whole. We contribute
+\sys{}, which turns these into speed by feeding the verify prompt-lookup drafts
+at a width matched to the board and keying the snapshot per request; byte identity as the quality standard; a same-run
 comparison of output, speed and energy; and a model that predicts the
 gain from logged replies.
 
@@ -89,23 +89,22 @@ tokens per decode step: a match on 47\,\% of steps, with 0.87 tokens accepted pe
 drafted step.
 
 \section{Design}\label{sec:design}
-We build \sys{} as a small modification of the open-source \lgm{}
-engine~\cite{littlegemmarepo}, so the \lgm{} and
-\sys{} rows run the same program and differ only in three switches.
-A small change, applied to both rows, lets the benchmark run: whole rendered
-prompts in, replies up to 2{,}048 tokens instead of 1{,}024. The 144 lines of
-\sys{} add the switches \texttt{-ngram} (context drafting), \texttt{-reuse}
-(prefix reuse) and \texttt{-block}~$B$ (verify width). GPU kernels, sampling and
-tokenizer are untouched.
+\sys{} is built into the open-source \lgm{} engine~\cite{littlegemmarepo}: the
+\lgm{} and \sys{} rows run the same program, and the switches \texttt{-ngram}
+(context drafting), \texttt{-reuse} (prefix reuse) and \texttt{-block}~$B$
+(verify width) turn \sys{} on. Both rows accept whole rendered prompts and
+replies of up to 2{,}048 tokens instead of 1{,}024. GPU kernels, sampling and
+tokenizer are untouched, which keeps every reply byte-identical.
 
-The change is small but the gain is not: \lgm{}'s kernels are already tuned, so
-what is left is repeated work---one token per weight pass where the reply
-copies its context, and the same few-shot prefix prefilled for every question.
-Removing only that makes \lgm{} \EtwoSpG$\times$ and \EfourSpG$\times$ faster
-and 17--19\,\% cheaper in energy per token, with identical replies, no
-retraining or draft model, and one saved prefix as the only added memory on an
-8\,GB board
-(Sec.~\ref{sec:results}).
+\lgm{}'s kernels are already tuned, so its remaining cost is repeated work, and
+\sys{} removes it. Every decode step reads all weights to emit one token; a
+width-3 verify checks three positions in one pass for 1.47$\times$ a plain
+step's cost, and chain-of-thought copies enough context that a drafted step
+gains 0.90 extra tokens on E2B. The same few-shot prefix opens every request;
+restoring it cuts the prompt tokens computed per question from \EtwoPrmG{} to
+\EtwoPrmA{}. Together they make \lgm{} \EtwoSpG$\times$ and \EfourSpG$\times$
+faster and 17--19\,\% cheaper in energy per token (Sec.~\ref{sec:results}),
+with no retraining or draft model and one saved prefix as the only added memory.
 
 \begin{figure}[t]
 \centering

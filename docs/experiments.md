@@ -18,7 +18,7 @@ complete at 6 runs per device (n=300 per model).
 | condition | what | device | runs | paper | write-up | data in the repo |
 |---|---|---|---|---|---|---|
 | **S1** | llama.cpp baseline, thinking off (`-rea off`) | Jetson | 6 | Tables I, III, IV; §VI | RESULTS §7.1 | `findings/runs/jetson/mmlupro100-<m>-<s>/` |
-| **S1** | the same, on the Pi | Pi 5 | 6 | Table VIII; §VII | RESULTS §7.1 | `findings/export/` (per-request timeline, answers, telemetry) |
+| **S1** | the same, on the Pi | Pi 5 | 6 | Sec. VIII | RESULTS §7.1 | `findings/export/` (per-request timeline, answers, telemetry) |
 | **S3** | little-gemma, stock engine (+ `agentic-edge.patch` for raw prompts) | Jetson | 6 | Tables I, III, V | RESULTS §7.4 | `findings/runs/jetson/mmlupro100-lg-*` |
 | **S9 / CoPR** | little-gemma + `ae.patch`: `full` = `-reuse -ngram -block 3` | Jetson | 6 + 1 repeat | Tables III, IV, V; §V repeat | RESULTS §7.6 | `findings/runs/jetson/mmlupro100-ae-full-*` |
 | **S9 ablation** | `-ngram -block 3` alone; `-reuse` alone | Jetson | 6 + 6 | Table V | RESULTS §7.6 | `…/mmlupro100-ae-ngram-*`, `…/mmlupro100-ae-reuse-*` |
@@ -26,7 +26,7 @@ complete at 6 runs per device (n=300 per model).
 | **S9 width sweep** | `ae_gate.py`, 28 s1 questions, widths none/2/3/4 | Jetson | 8 + 2 repeats | Table VI | RESULTS §7.6 | `findings/runs/jetson/ae-sweep-*` |
 | **S10** | llama.cpp's own n-gram drafting, `n3m3` (width 4) | Jetson | 6 | Tables III, IV; §VI-C | RESULTS §7.8 | `findings/runs/jetson/mmlupro100-ngram-n3m3-*` |
 | **S10 settings** | `n3m2` (width 3, matched to CoPR) and stock settings, s1 | Jetson | 2 | Table IV | RESULTS §7.8 | `…/mmlupro100-ngram-n3m2-e2b-s1`, `…-default-e2b-s1` |
-| **iPhone** | MLX 4-bit builds of the same QAT checkpoints | iPhone 15 Pro | 6 + 4 superseded/stopped | Table VIII | RESULTS §7.3 | `findings/phone/` |
+| **iPhone** | MLX 4-bit builds of the same QAT checkpoints | iPhone 15 Pro | 6 + 4 superseded/stopped | Sec. VIII | RESULTS §7.3 | `findings/phone/` |
 | **S2** | llama.cpp, thinking on (`-rea on`, budget 320) | Pi 5 | 6 | Table VII (replies replayed) | RESULTS §7.2 | on the Pi — not yet in the repo |
 | **tinyGSM8k** | E2B at 256 and 1,024 answer tokens | Pi 5 | 2 | Table VII (200 replies replayed) | RESULTS §1 | `findings/stdbench/B-e2b/`, `findings/stdbench/tiny1024-e2b/` |
 | **replay** | prompt-lookup acceptance replayed on recorded replies | offline | — | Table VII; §III | — | `benchmark/replay_lookup.py` (reimplemented, tested); its token cache `findings/replay/` is not filled yet |

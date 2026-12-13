@@ -2,7 +2,7 @@
 
 How every measurement in this repository was taken, and the corrections that
 results forced along the way. The manuscript (*Never Compute Twice:
-Exact-Output Speedups for Gemma 4 on Edge Devices*) uses the MMLU-Pro part of
+Exact-Output Speedups for Gemma 4 on an Edge GPU*) uses the MMLU-Pro part of
 this protocol; its Table II is §2 and §3 below. The step-by-step commands are
 in the [README](../README.md#reproducing-the-paper). Which experiments ran is
 in [`experiments.md`](experiments.md).
@@ -28,8 +28,8 @@ same prompts and questions, different quantisation and kernels.
 | device | role | software |
 |---|---|---|
 | **Jetson Orin Nano 8 GB**, 15 W mode (`nvpmodel` 0) | the engine comparison — every row of Tables I and III–VI | JetPack R39.2.1, CUDA 13.2, kernel 6.8.12-tegra, Python 3.12.3 |
-| **Raspberry Pi 5**, 8 GB, 4× Cortex-A76, no GPU | deployment context (Table VIII); the own suite | Debian 13, llama.cpp CPU, NEON |
-| **iPhone 15 Pro**, A17 Pro, 8 GB, iOS 26.6 | deployment context (Table VIII) | MLX via the GemmaBench app |
+| **Raspberry Pi 5**, 8 GB, 4× Cortex-A76, no GPU | deployment context (Sec. VIII); the own suite | Debian 13, llama.cpp CPU, NEON |
+| **iPhone 15 Pro**, A17 Pro, 8 GB, iOS 26.6 | deployment context (Sec. VIII) | MLX via the GemmaBench app |
 
 **Engines.**
 
