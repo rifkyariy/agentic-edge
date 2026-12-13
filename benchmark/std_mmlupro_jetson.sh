@@ -42,6 +42,7 @@ case "$MODEL_KEY" in
   e4b) M=$M_DIR/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf; TAG=E4B ;;
   *) echo "unknown model key: $MODEL_KEY" >&2; exit 1 ;;
 esac
+M="${MODEL_FILE:-$M}"   # revision run scripts: same overrides as std_mmlupro_lg_jetson.sh
 OUT=$S/mmlupro100-$MODEL_KEY-$SUBSET
 SPEC="${SPEC:-}"
 SPECF=""
@@ -55,6 +56,7 @@ if [ -n "$SPEC" ]; then
   esac
 fi
 [ "$THINKING" = on ] && OUT=$OUT-think
+OUT="${OUT_DIR:-$OUT}"
 mkdir -p "$OUT"
 SRVLOG=$OUT/server.log
 
@@ -66,7 +68,7 @@ echo "$(date) starting llama.cpp (CUDA, -ngl $NGL) on $TAG spec='$SPECF'"
 # come back truncated or entirely empty. That cost every Jetson MMLU-Pro run
 # before 2026-09-22, ~5 points pooled.
 nohup sh -c "$SERVER -m $M -c 8192 --host 127.0.0.1 --port 8080 \
-  -ngl $NGL -rea $THINKING --reasoning-budget $BUDGET $FMT --cache-ram 0 $SPECF 2>&1 | python3 $PWD/stamp.py" \
+  -ngl $NGL -rea $THINKING --reasoning-budget $BUDGET $FMT --cache-ram 0 $SPECF ${LLAMA_EXTRA:-} 2>&1 | python3 $PWD/stamp.py" \
   > "$SRVLOG" 2>&1 < /dev/null &
 for _ in $(seq 150); do curl -sf localhost:8080/health >/dev/null 2>&1 && break; sleep 2; done
 curl -s localhost:8080/props | grep -o '"model_path":"[^"]*"'
@@ -76,8 +78,8 @@ echo "$(date) start MMLU-Pro subset100/$SUBSET  model=$TAG thinking=$THINKING"
 ~/venvs/eval/bin/lm_eval run --model local-chat-completions \
   --model_args "model=gemma4-$TAG,base_url=http://127.0.0.1:8080/v1/chat/completions,num_concurrent=1,max_retries=3,tokenized_requests=False,timeout=3600" \
   --tasks mmlu_pro --apply_chat_template \
-  --samples "$(cat "$S/mmlupro_subset100_${SUBSET}_samples.json")" \
-  --log_samples --use_cache "$OUT/cache" --output_path "$OUT" \
+  --samples "$(cat "${SAMPLES_FILE:-$S/mmlupro_subset100_${SUBSET}_samples.json}")" \
+  --log_samples --use_cache "$OUT/cache" --output_path "$OUT" ${LMEVAL_EXTRA:-} \
   > "$OUT/lm_eval.log" 2>&1 && touch "$OUT/.done"
 echo "$(date) end rc=$?"
 

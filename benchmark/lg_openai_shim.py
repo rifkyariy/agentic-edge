@@ -113,10 +113,13 @@ def clean(raw, stops):
     return text, finish
 
 
-def ask(sock_path, prompt, stops, timeout):
+def ask(sock_path, prompt, stops, timeout, times=None):
     """One conversation: send the prompt, read until <turn|> or a stop string.
     Closing early on a stop string makes the engine's next send fail, which
-    ends its turn at the next token — as llama-server stops at a stop string."""
+    ends its turn at the next token — as llama-server stops at a stop string.
+    times, if a list, gets (monotonic ns, bytes) per received chunk (T65):
+    a chunk can hold several tokens, so this gives TTFT exactly and inter-token
+    gaps only approximately; the engine's -dump has the per-token times."""
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
@@ -128,6 +131,8 @@ def ask(sock_path, prompt, stops, timeout):
             chunk = s.recv(65536)
             if not chunk:
                 break
+            if times is not None:
+                times.append((time.monotonic_ns(), len(chunk)))
             buf += chunk
             text = buf.decode("utf-8", errors="ignore")
             if EOT in text or any(st and st in text for st in stops):
@@ -222,12 +227,19 @@ def handler(engine, log):
                 return self._send(400, {"error": {"message":
                     "greedy, non-streaming only: the engine runs without -temp"}})
             t0 = time.time()
+            t_arrive = time.monotonic_ns()
+            times = [] if engine.args.latency_log else None
             with engine.lock:
+                t_sent = time.monotonic_ns()
                 try:
-                    raw = ask(engine.args.sock, prompt, stops, engine.args.timeout)
+                    raw = ask(engine.args.sock, prompt, stops, engine.args.timeout, times)
                 except OSError as e:
                     return self._send(503, {"error": {"message": "engine: %s" % e}})
                 engine.served += 1
+            if times is not None:
+                with open(engine.args.latency_log, "a") as lf:
+                    lf.write(json.dumps({"request": engine.served, "arrive_ns": t_arrive,
+                                         "sent_ns": t_sent, "chunks": times}) + "\n")
             text, finish = clean(raw, stops)
             print("shim: request %d  %d prompt chars  %d reply chars  %.2fs  %s"
                   % (engine.served, len(prompt), len(text), time.time() - t0, finish),
@@ -256,6 +268,8 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--timeout", type=float, default=3600)
+    ap.add_argument("--latency-log", default="",
+                    help="T65: append per-request arrival/send/chunk times (JSONL); off by default")
     args = ap.parse_args()
 
     engine = Engine(args)

@@ -61,9 +61,15 @@ if [ -n "$VARIANT" ]; then
     *) echo "unknown VARIANT: $VARIANT" >&2; exit 1 ;;
   esac
 fi
+# revision run scripts (paper/T-SUSC/.../runs): point the same run at another build,
+# extra switches, model file, question set or output dir; unset = unchanged
+ENGINE="${ENGINE_BIN:-$ENGINE}"
+FLAGS="$FLAGS${EXTRA_FLAGS:+ $EXTRA_FLAGS}"
+M="${MODEL_FILE:-$M}"
 [ -x "$ENGINE" ] || { echo "no $ENGINE — run ./little_gemma/setup_jetson.sh" >&2; exit 1; }
 OUT=$S/mmlupro100-$ROW-$MODEL_KEY-$SUBSET
 [ "$THINKING" = on ] && OUT=$OUT-think
+OUT="${OUT_DIR:-$OUT}"
 mkdir -p "$OUT"
 SRVLOG=$OUT/server.log
 cp "$(dirname "$ENGINE")/BUILD_INFO" "$OUT/engine_build.txt" 2>/dev/null
@@ -87,8 +93,8 @@ echo "$(date) start MMLU-Pro subset100/$SUBSET  model=$TAG engine=little-gemma r
 ~/venvs/eval/bin/lm_eval run --model local-chat-completions \
   --model_args "model=gemma4-$TAG,base_url=http://127.0.0.1:8080/v1/chat/completions,num_concurrent=1,max_retries=3,tokenized_requests=False,timeout=3600" \
   --tasks mmlu_pro --apply_chat_template \
-  --samples "$(cat "$S/mmlupro_subset100_${SUBSET}_samples.json")" \
-  --log_samples --use_cache "$OUT/cache" --output_path "$OUT" \
+  --samples "$(cat "${SAMPLES_FILE:-$S/mmlupro_subset100_${SUBSET}_samples.json}")" \
+  --log_samples --use_cache "$OUT/cache" --output_path "$OUT" ${LMEVAL_EXTRA:-} \
   > "$OUT/lm_eval.log" 2>&1 && touch "$OUT/.done"
 echo "$(date) end rc=$?"
 
