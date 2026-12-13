@@ -128,7 +128,7 @@ with open(os.path.join(OUT, "t69_fig.tex"), "w") as f:
             "minor xtick={},ytick={0,4,8,12},yticklabel={\\pgfmathprintnumber{\\tick}\\,\\%},"
             "ymajorgrids,major grid style={gridc,line width=0.4pt},tick style={draw=none},"
             "xlabel={Requests per day},ylabel={Daily energy saved},"
-            "tick label style={font=\\footnotesize},label style={font=\\footnotesize},"
+            "tick label style={font=\\footnotesize\\sffamily},label style={font=\\footnotesize\\sffamily},"
             "clip=false]\n")
     for model, color, dash, lab in (("e2b", "serA", "solid", "E2B"), ("e4b", "serB", "dashed", "E4B")):
         pts = [r for r in rows69 if r["model"] == model]
@@ -140,11 +140,11 @@ with open(os.path.join(OUT, "t69_fig.tex"), "w") as f:
         # E4B ends higher: label it above-left of its end; E2B below-right of the curve, inside the axes
         x, y = last["requests_per_day"], last["saving_pct"]
         if model == "e4b":
-            f.write("\\node[anchor=south east,font=\\footnotesize] at (axis cs:%.1f,%.3f) {%s: %.1f\\,\\%%};\n"
+            f.write("\\node[anchor=south east,font=\\footnotesize\\sffamily] at (axis cs:%.1f,%.3f) {%s: %.1f\\,\\%%};\n"
                     % (x / 1.15, y + 0.4, lab, y))
         else:   # below the blue curve, with a leader up to its end dot
-            f.write("\\draw[gray,line width=0.3pt] (axis cs:%d,3.1) -- (axis cs:%d,%.3f);\n" % (x, x, y - 0.5))
-            f.write("\\node[anchor=north east,font=\\footnotesize,inner sep=1pt] at (axis cs:%d,3.0) {%s: %.1f\\,\\%%};\n"
+            f.write("\\draw[black!55,line width=1pt] (axis cs:%d,3.1) -- (axis cs:%d,%.3f);\n" % (x, x, y - 0.5))
+            f.write("\\node[anchor=north east,font=\\footnotesize\\sffamily,inner sep=1pt] at (axis cs:%d,3.0) {%s: %.1f\\,\\%%};\n"
                     % (x, lab, y))
     for model, color in (("e2b", "serA"), ("e4b", "serB")):
         r = [x for x in rows69 if x["model"] == model and x["requests_per_day"] == 100][0]
@@ -152,8 +152,6 @@ with open(os.path.join(OUT, "t69_fig.tex"), "w") as f:
                 "coordinates {(100,%.3f)};\n" % (color, r["saving_pct"]))
     r2 = [x for x in rows69 if x["model"] == "e2b" and x["requests_per_day"] == 100][0]["saving_pct"]
     r4 = [x for x in rows69 if x["model"] == "e4b" and x["requests_per_day"] == 100][0]["saving_pct"]
-    f.write("\\node[anchor=west,font=\\scriptsize,align=left] at (axis cs:1.3,9.5) "
-            "{Dots: 100 requests/day saves %.1f\\,\\%% (E2B)\\\\[-1pt]and %.1f\\,\\%% (E4B): idle power dominates.\\\\[-1pt]"
-            "Line ends: the board busy all day.};\n" % (r2, r4))
+    # no description inside the figure (IEEE CS art guide): the text and caption explain the dots
     f.write("\\end{semilogxaxis}\n\\end{tikzpicture}\n")
 print("\n".join(MAC))
