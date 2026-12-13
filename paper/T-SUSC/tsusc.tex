@@ -306,7 +306,8 @@ drafting), \texttt{-block}~$B$ (the verify width, 3 on this board) and
 the tokenizer, which is what we expect to keep replies byte-identical;
 Sec.~\ref{sec:exact} states what was tested.
 
-Fig.~\ref{fig:arch} follows one request through the engine. A client sends a
+Fig.~\ref{fig:arch} follows one request through the engine. The top row runs
+once per request; the loop below runs once per decode step. A client sends a
 chat request; a small shim renders it with Gemma's chat template and passes
 the text to the engine over a local socket, where it is tokenized whole. The
 prefix snapshot then decides how much of the prompt must be computed: on a
@@ -315,8 +316,8 @@ the prefix is prefilled and saved for the next request. Decoding then loops:
 the context drafter looks for a draft in everything written so far; with one,
 a single batched verify pass checks it and keeps the tokens the model agrees
 with; without one, the engine takes a plain decode step. Either way the
-emitted tokens are streamed back and join the history the drafter searches
-next. Only the two shaded steps are new; Table~\ref{tab:split} lists what
+emitted tokens are streamed back to the client (dashed) and join the history
+the drafter searches next. Only the two shaded steps are new; Table~\ref{tab:split} lists what
 \lgm{} already had, what \sys{} adds, and what only the benchmark needs (a
 whole rendered prompt, a token-counted context and a 2{,}048-token answer
 budget).
@@ -324,31 +325,31 @@ budget).
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[figbase,
-  box/.style={draw, rounded corners=1pt, align=center, minimum height=6.5mm, text width=17.5mm, inner sep=1.5pt},
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=9mm, text width=15.5mm, inner sep=1.5pt},
   new/.style={box, fill=tintA},
-  host/.style={box, fill=white},
-  ar/.style={->}, lab/.style={above=0.5pt, inner sep=0.5pt}]
-\node[host] (lm)   at (0,0)      {client};
-\node[host] (shim) at (2.95,0)   {chat-template shim};
-\node[box]  (tok)  at (5.9,0)    {tokenizer};
-\node[new]  (snap) at (5.9,-1.3) {prefix snapshot};
-\node[box]  (pre)  at (2.95,-1.3){prefill the rest};
-\node[new]  (dr)   at (2.95,-2.6){context drafter};
-\node[box]  (dec)  at (0,-2.6)   {plain decode};
-\node[box]  (ver)  at (5.9,-2.6) {batched verify, width $B$};
-\node[box]  (acc)  at (5.9,-3.9) {greedy accept};
-\node[box]  (emit) at (2.95,-3.9){emit tokens};
-\draw[ar] (lm) -- (shim);
-\draw[ar] (shim) -- (tok);
+  ar/.style={->}, lab/.style={inner sep=1pt}]
+% prompt path: once per request
+\node[box] (req)  at (0.85,0)   {request};
+\node[box] (tok)  at (2.85,0)   {tokenize prompt};
+\node[new] (snap) at (4.85,0)   {prefix snapshot};
+\node[box] (pre)  at (6.85,0)   {prefill the rest};
+% decode loop: every step
+\node[box] (dec)  at (1.35,-1.7) {plain decode};
+\node[new] (dr)   at (3.85,-1.7) {context drafter};
+\node[box] (ver)  at (6.35,-1.7) {verify $B$ positions};
+\node[box] (acc)  at (6.35,-3.3) {keep agreed tokens};
+\node[box] (emit) at (3.85,-3.3) {emit tokens};
+\draw[ar] (req) -- (tok);
 \draw[ar] (tok) -- (snap);
 \draw[ar] (snap) -- (pre);
-\draw[ar] (pre) -- (dr);
-\draw[ar] (dr) -- node[lab]{draft} (ver);
-\draw[ar] (dr) -- node[lab]{none} (dec);
+\draw[ar] (pre.south) |- ($(dr.north)+(0,0.28)$) -- (dr.north);
+\draw[ar] (dr) -- node[lab,above]{draft} (ver);
+\draw[ar] (dr) -- node[lab,above]{none} (dec);
 \draw[ar] (ver) -- (acc);
 \draw[ar] (acc) -- (emit);
 \draw[ar] (dec) |- (emit);
-\draw[ar] (emit) -- node[right=1pt]{history} (dr);
+\draw[ar] ([xshift=3mm]emit.north) -- node[lab,right]{history} ([xshift=3mm]dr.south);
+\draw[ar,dashed] (emit.south) -- ++(0,-0.3) -| node[lab,pos=0.25,below]{reply, streamed} ($(req.south west)+(0.25,0)$);
 \end{tikzpicture}
 \caption{Request flow through \sys{}. Shaded: what \sys{} adds to \lgm{}.}
 \label{fig:arch}
