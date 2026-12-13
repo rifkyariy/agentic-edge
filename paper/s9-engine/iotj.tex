@@ -1,4 +1,4 @@
-\documentclass[lettersize,journal]{IEEEtran}
+\documentclass[letterpaper,journal]{IEEEtran}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
@@ -45,9 +45,9 @@ that on a 15\,W edge GPU, an NVIDIA Jetson Orin Nano 8\,GB, much of that speed
 can be bought without changing a single output byte. Decode dominates
 request time there, and chain-of-thought replies copy so much of their own
 context that recorded replies alone predict the gain. \sys{} (Context drafting
-with Prefix Reuse) is a host-side patch to \lgm{}, an open Gemma~4 runtime: it
-feeds prompt-lookup drafts into \lgm{}'s existing batched verify and keys its
-existing prefix snapshot per request, without touching a kernel. All 2{,}100
+with Prefix Reuse) extends \lgm{}, an open Gemma~4 runtime, so that one weight pass can emit
+several tokens copied from the context and a shared prompt prefix is computed
+once rather than for every request, without touching a kernel. All 2{,}100
 \sys{} replies tested, over 500 distinct prompts, are byte-identical to
 unmodified \lgm{}'s, while on Gemma~4 E2B and E4B \sys{} decodes
 \EtwoSpG$\times$ and \EfourSpG$\times$ faster than \lgm{} and uses 17--19\,\% less
@@ -99,15 +99,14 @@ drafting from the context itself---prompt-lookup decoding~\cite{pld},
 LLMA~\cite{llma}, SuffixDecoding~\cite{suffixdecoding}---costs nothing to run. Prefix caching~\cite{vllm,sglang}
 skips work whose result is already known. The engineering question is whether
 they pay on a board with little compute headroom, inside a runtime built around
-sliding-window ring buffers. We do not propose a new drafting algorithm; we
-contribute:
+sliding-window ring buffers. We show that they do, and contribute:
 
 \begin{itemize}
-\item \textbf{\sys{} (Context drafting with Prefix Reuse)}: a 144-line host-side
-patch to \lgm{} that feeds prompt-lookup drafts into its existing batched
-verify and re-keys its
-existing system-prefix KV snapshot per request so that a shared few-shot prefix
-is restored rather than prefilled (Sec.~\ref{sec:design}).
+\item \textbf{\sys{} (Context drafting with Prefix Reuse)}: an extension of
+\lgm{} that turns its batched verify into a decode speedup, feeding it
+prompt-lookup drafts~\cite{pld} at a width matched to this board, and keys its
+KV snapshot per request so that a shared few-shot prefix is restored rather
+than prefilled (Sec.~\ref{sec:design}).
 \item \textbf{Byte identity as the quality standard.} Every reply is compared
 with unmodified \lgm{}'s reply to the same question. The test has teeth: \lc{}'s
 own drafting, which also verifies greedily, changed 90--93\,\% of its replies
@@ -165,8 +164,9 @@ pass over a configurable number of positions that keeps a token only where it
 equals the greedy choice; \sys{} feeds it drafts taken from the context. Second, \lgm{} saves and restores the KV state of a
 fixed system prompt, copying every layer's rows---for a ring layer, the whole
 ring---so the snapshot is already exact for sliding-window caches; \sys{}
-re-keys that snapshot per request. Everything else in this paper's \sys{} is
-the drafter, the re-keying, and buffer reuse. The authors are not affiliated
+re-keys that snapshot per request. \sys{} adds what turns these into speed: a drafter
+that finds drafts in the context, a verify width matched to the board's cost
+curve, and per-request snapshot keying with buffers allocated once. The authors are not affiliated
 with the \lgm{} authors, and the patch has not been submitted upstream.
 
 % ===========================================================================
@@ -221,33 +221,31 @@ only 1.0\,\% of tokens, too little to pursue.
 % ===========================================================================
 \section{Design}\label{sec:design}
 
-We implement \sys{} as a small modification of the open-source \lgm{}
-engine~\cite{littlegemmarepo}. The \lgm{} and \sys{} rows in this paper therefore run the
-same program; \sys{} only turns on three switches that \lgm{} leaves off. We
-change the engine in two places:
-\begin{itemize}
-\item \emph{To run the benchmark at all} (both rows): the server
-accepts a fully rendered chat prompt and tokenizes it whole, counts its context
-budget in tokens, and allows replies of 2{,}048 tokens instead of 1{,}024, the
-benchmark's answer budget.
-\item \emph{\sys{} itself} (144 lines): the switches \texttt{-ngram} (context
-drafting), \texttt{-reuse} (prefix reuse) and \texttt{-block}~$B$ (the verify
-width).
-\end{itemize}
-Neither change touches the GPU kernels, sampling or the tokenizer.
+\sys{} is built into the open-source \lgm{} engine~\cite{littlegemmarepo}:
+the \lgm{} and \sys{} rows in this paper run the same program, and three
+switches turn \sys{} on: \texttt{-ngram} (context drafting), \texttt{-reuse}
+(prefix reuse) and \texttt{-block}~$B$ (the verify width). Both rows also carry
+what the benchmark needs: the server accepts a fully rendered chat prompt and
+tokenizes it whole, counts its context budget in tokens, and allows replies of
+2{,}048 tokens instead of 1{,}024, the benchmark's answer budget. No change
+touches the GPU kernels, sampling or the tokenizer, which is what keeps every
+reply byte-identical.
 
-\textbf{Why so small a change matters.} \lgm{} is already a hand-tuned engine,
-faster than \lc{} on this board, so its remaining cost is not in the kernels but
-in work it repeats: it decodes one token per weight pass although the reply
-often copies its context, and it prefills the same few-shot prefix for every
-question. \sys{} removes only that repeated work. On the same board and the same
-300 questions, those 144 lines make \lgm{} decode \EtwoSpG$\times$ (E2B) and
-\EfourSpG$\times$ (E4B) faster, cut the prompt tokens it prefills per question
-from \EtwoPrmG{} to \EtwoPrmA{}, and lower energy per token by 17\,\% and
-19\,\% (Sec.~\ref{sec:results}), with every reply byte-identical. Nothing is
-retrained and no draft model is loaded; the only added memory is one saved
-prefix, which matters on an 8\,GB board that already holds the model. The same switches apply unchanged to
-any \lgm{} deployment.
+\textbf{Why it improves performance.} \lgm{}'s kernels are already tuned---it
+outpaces \lc{} on this board---so its remaining cost is work it repeats, and
+\sys{} removes exactly that. First, every decode step reads all of the model's
+weights to emit a single token. A width-3 verify checks three positions in one
+such pass for 1.47 times the cost of a plain step (Table~\ref{tab:sweep}), and
+chain-of-thought replies copy so much of their context that a drafted step
+gains 0.90 extra tokens on average on E2B: more tokens per weight pass is
+faster decoding. Second, every MMLU-Pro request opens with the same few-shot
+prefix, which \lgm{} prefills from scratch each time; restoring it from a
+snapshot cuts the prompt tokens computed per question from \EtwoPrmG{} to
+\EtwoPrmA{}. Together they make \lgm{} decode \EtwoSpG$\times$ (E2B) and
+\EfourSpG$\times$ (E4B) faster and lower energy per token by 17\,\% and
+19\,\% (Sec.~\ref{sec:results}), with every reply byte-identical, nothing
+retrained, no draft model, and one saved prefix as the only added memory on an
+8\,GB board that already holds the model.
 
 \begin{figure}[t]
 \centering
@@ -787,16 +785,42 @@ header (Sec.~\ref{sec:limits}).
 % ===========================================================================
 \section{Other Edge Devices}\label{sec:devices}
 
-The same questions ran on two other edge targets as deployment context, not an
-engine comparison: a Raspberry~Pi~5 with \lc{} on its CPU, and an iPhone~15~Pro
-with MLX~\cite{mlx} 4-bit builds of the same QAT checkpoints (a different
-quantization from the GGUF's). Accuracy is the same within sampling error:
-51.7 and 65.7\,\% on the Pi, and 51.0 and 66.0\,\% on the iPhone (E2B, E4B),
-where the iPhone differs from \sys{} by $-2.0$ and $+0.7$ points (exact
-McNemar, iPhone vs.\ \sys{}: $p{=}0.42$ and $0.87$). Decode is 6.9 and 3.4\,tok/s on the Pi and 14.5
-and 9.2\,tok/s on the iPhone, which ran thermally throttled for most of every
-run, against \sys{}'s \EtwoDecA{} and \EfourDecA{}. We do not compare energy: the
-iPhone's is only a whole-phone battery estimate.
+\begin{table}[t]
+\caption{Same checkpoint and 300 questions on other edge devices: deployment
+context, not an engine comparison}
+\label{tab:devices}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll cc@{}}
+\toprule
+Device & Engine & Acc.\ (\%) & Decode (tok/s) \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Gemma~4 E2B}} \\
+Jetson Orin Nano, 15\,W & \ours & \EtwoAccA & \EtwoDecA \\
+Raspberry Pi~5 (CPU) & \lc{} & \PiEtwoAcc & \PiEtwoDec$^a$ \\
+iPhone 15 Pro & MLX$^b$ & \PhEtwoAcc & \PhEtwoDec$^c$ \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Gemma~4 E4B}} \\
+Jetson Orin Nano, 15\,W & \ours & \EfourAccA & \EfourDecA \\
+Raspberry Pi~5 (CPU) & \lc{} & \PiEfourAcc & \PiEfourDec$^a$ \\
+iPhone 15 Pro & MLX$^b$ & \PhEfourAcc & \PhEfourDec$^c$ \\
+\bottomrule
+\multicolumn{4}{@{}l}{\footnotesize $^a$ Pooled over the two subsets with request logs ($n{=}200$).}\\
+\multicolumn{4}{@{}l}{\footnotesize $^b$ MLX 4-bit builds of the same QAT checkpoints.}\\
+\multicolumn{4}{@{}l}{\footnotesize $^c$ Thermally throttled: iOS state $\geq$2 for most of each run.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:devices} places the Jetson result among two other edge targets
+running the same checkpoints on the same questions: a Raspberry~Pi~5 with \lc{}
+on its CPU, and an iPhone~15~Pro with MLX~\cite{mlx} 4-bit builds of the same
+QAT checkpoints (a different quantization from the GGUF's). Accuracy is the
+same within sampling error; the iPhone differs from \sys{} by $-2.0$ and
+$+0.7$ points (exact McNemar, iPhone vs.\ \sys{}: $p{=}0.42$ and $0.87$). The
+Jetson with \sys{} decodes about 4--5$\times$ faster than the Pi and about
+2$\times$ faster than the throttled iPhone. We do not compare energy across
+devices: each is measured differently (on-module rail, Pi PMIC rails, a
+whole-phone battery estimate).
 
 Would the method help on the Pi? Not as built: \lgm{}'s CPU backend verifies a
 draft as sequential single-token forwards, which preserves the output but saves
