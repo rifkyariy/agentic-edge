@@ -1,0 +1,60 @@
+% Supplementary section S2: moved out of the main text for T-SUSC (T39, T40).
+% Text and numbers unchanged from the IoT-J submission (tag iotj-submitted), Sec. VIII.
+% Different engines, quantizations, power sensors and thermal states: not an engine or energy comparison.
+\section{Other Edge Devices}\label{sec:devices}
+
+\begin{table}[t]
+\caption{Same checkpoint and 300 questions on other edge devices: deployment
+context, not an engine comparison}
+\label{tab:devices}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll cc@{}}
+\toprule
+Device & Engine & Acc.\ (\%) & Decode (tok/s) \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Gemma~4 E2B}} \\
+Jetson Orin Nano, 15\,W & \ours & \EtwoAccA & \EtwoDecA \\
+Raspberry Pi~5 (CPU) & \lc{} & \PiEtwoAcc & \PiEtwoDec$^a$ \\
+iPhone 15 Pro & MLX$^b$ & \PhEtwoAcc & \PhEtwoDec$^c$ \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Gemma~4 E4B}} \\
+Jetson Orin Nano, 15\,W & \ours & \EfourAccA & \EfourDecA \\
+Raspberry Pi~5 (CPU) & \lc{} & \PiEfourAcc & \PiEfourDec$^a$ \\
+iPhone 15 Pro & MLX$^b$ & \PhEfourAcc & \PhEfourDec$^c$ \\
+\bottomrule
+\multicolumn{4}{@{}l}{\footnotesize $^a$ Pooled over the two subsets with request logs ($n{=}200$).}\\
+\multicolumn{4}{@{}l}{\footnotesize $^b$ MLX 4-bit builds of the same QAT checkpoints.}\\
+\multicolumn{4}{@{}l}{\footnotesize $^c$ Thermally throttled: iOS state $\geq$2 for most of each run.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:devices} places the Jetson result among two other edge targets
+running the same checkpoints on the same questions: a Raspberry~Pi~5 with \lc{}
+on its CPU, and an iPhone~15~Pro with MLX~\cite{mlx} 4-bit builds of the same
+QAT checkpoints (a different quantization from the GGUF's). Accuracy is the
+same within sampling error; the iPhone differs from \sys{} by $-2.0$ and
+$+0.7$ points (exact McNemar, iPhone vs.\ \sys{}: $p{=}0.42$ and $0.87$). The
+Jetson with \sys{} decodes about 4--5$\times$ faster than the Pi and about
+2$\times$ faster than the throttled iPhone. We do not compare energy across
+devices: each is measured differently (on-module rail, Pi PMIC rails, a
+whole-phone battery estimate).
+
+Would the method help on the Pi? Not as built: \lgm{}'s CPU backend verifies a
+draft as sequential single-token forwards, which preserves the output but saves
+no weight passes. A batched CPU verify could. On the Pi, \lc{}'s CPU path
+(E2B, 3 threads) processes a 4-token batch in 140\,ms against 132\,ms for one
+token (1.06$\times$), while batches of 2 and 3 cost 1.30$\times$ and
+1.58$\times$ (\texttt{llama-bench}, which reports this file as Q4\_0 since most
+of its tensors are). A plausible cause, which we have not verified, is that
+\lc{}'s ARM kernels for Q4\_0 process activations in groups of four, so a
+batch of four fills a tile that a batch of two or three leaves partly empty.
+These are prompt-processing timings with an empty cache, not verify passes at
+a 2{,}000-token context, so they bound $c$ only roughly. With the acceptance
+replayed on the Pi's own \lc{} replies (Table~\ref{tab:replay}: 1.49 tokens
+per decode step at width~4, a lookup match on 45\,\% of steps),
+Eq.~\eqref{eq:speedup} predicts $\approx$1.45$\times$ decode for prompt-lookup
+drafting in \lc{} on the Pi at width~4, and only $\approx$1.1$\times$ at
+width~3. This is a prediction, not a measured speedup, and whether \lc{}'s
+drafting would be exact on the CPU is untested.
+

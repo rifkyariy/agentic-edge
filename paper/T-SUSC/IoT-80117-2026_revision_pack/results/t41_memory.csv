@@ -1,0 +1,7 @@
+model,engine,peak_used_mb,total_mb,headroom_mb,peak_server_rss_mb
+e2b,llama.cpp,4843.0,7486.0,2643.0,3611.9
+e2b,little-gemma,4406.0,7486.0,3080.0,4448.4
+e2b,CoPR,4167.0,7486.0,3319.0,4496.5
+e4b,llama.cpp,7087.0,7486.0,399.0,5659.7
+e4b,little-gemma,5936.0,7486.0,1550.0,6329.0
+e4b,CoPR,5804.0,7486.0,1682.0,6461.2

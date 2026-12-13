@@ -1,0 +1,48 @@
+% Supplementary section S1: moved out of the main text for T-SUSC.
+% Text and numbers unchanged from the IoT-J submission (tag iotj-submitted), Sec. VII.
+% Source data: findings/agentic/. E2B only, clocks pinned, no energy measured.
+\section{Beyond Multiple Choice: Tool Calls and Instructions}\label{sec:agentic}
+
+\begin{table}[t]
+\caption{Agent-shaped prompts, Gemma~4 E2B, Jetson Orin Nano (all runs one
+clock state). Top: replayed acceptance at width~3. Bottom: 200 BFCL prompts
+through each engine.}
+\label{tab:agentic}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Replies (replayed) & Tokens / & Lookup & Accepted / \\
+ & decode step & match & drafted step \\
+\midrule
+MMLU-Pro chain of thought      & 1.41 & 47\,\% & 0.87 \\
+BFCL reference answers         & 1.22 & 31\,\% & 0.72 \\
+BFCL, Gemma's own calls        & 1.24 & 32\,\% & 0.75 \\
+IFEval, Gemma's own replies    & 1.10 & 16\,\% & 0.60 \\
+\midrule
+BFCL, measured & \lc{} & \lgm{} & \ours \\
+\midrule
+Identical to \lgm{}            & 189/200 & ref. & \textbf{200/200} \\
+Prompt / reply tokens          & 599 / 24 & 599 / 24 & 599 / 24 \\
+Prefill share of time          & 46\,\% & 30\,\% & 33\,\% \\
+Decode (tok/s)                 & 25.8 & 28.8 & \textbf{32.3} \\
+Wall time / request (s)        & 1.74 & 1.20 & \textbf{1.13} \\
+Prefix restores                & header$^\star$ & -- & 0 \\
+\bottomrule
+\multicolumn{4}{@{}l}{\footnotesize $^\star$ \lc{} reuses the $\sim$131-token shared header.}
+\end{tabular}
+\end{table}
+
+MMLU-Pro's long chains of thought favour copying from the context, so we also
+tested agent-shaped prompts (Table~\ref{tab:agentic}): 200 BFCL~\cite{bfcl}
+tool-calling prompts and 100 IFEval~\cite{ifeval} instructions. Exactness
+holds: all 200 \sys{} tool calls equal \lgm{}'s. The speedup shrinks with how
+much the output copies: tool calls reach 1.24 tokens per decode step (decode
++12\,\%, each request 6\,\% sooner, as prefill is a third of the time) and
+free-form instructions only 1.10, which Eq.~\eqref{eq:speedup} turns into a
+predicted $\approx$+2\,\% (IFEval was replayed, not run live). The replay
+predicted the live acceptance on BFCL to three decimals (0.748 vs.\ 0.749).
+Prefix reuse never fired here: per-request tool schemas precede the final user
+turn, so \sys{}'s snapshot never matches, while \lc{} reuses the shared
+header (Sec.~\ref{sec:limits}).
+

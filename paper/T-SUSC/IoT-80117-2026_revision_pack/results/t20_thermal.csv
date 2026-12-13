@@ -1,0 +1,7 @@
+model,engine,temp_max_c,temp_median_c,throttled_samples,gpu_mhz_median
+e2b,llama.cpp,60.8,56.1,0,612.0
+e2b,little-gemma,60.9,56.8,0,612.0
+e2b,CoPR,60.6,59.0,0,612.0
+e4b,llama.cpp,59.7,57.2,0,612.0
+e4b,little-gemma,60.5,59.2,0,612.0
+e4b,CoPR,62.0,60.4,0,612.0

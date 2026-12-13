@@ -1,0 +1,7 @@
+model,a,b,acc_a,acc_b,a_only,b_only,mcnemar_p,diff_pts,ci90_lo,ci90_hi,tost_p,equivalent_3pt
+e2b,llama.cpp,little-gemma,52.7,53.0,13,14,1.0,-0.33,-3.19,2.52,0.062,False
+e2b,llama.cpp,CoPR,52.7,53.0,13,14,1.0,-0.33,-3.19,2.52,0.062,False
+e2b,little-gemma,CoPR,53.0,53.0,0,0,1.0,0.0,0.0,0.0,0.0,True
+e4b,llama.cpp,little-gemma,66.0,65.3,15,13,0.851,0.67,-2.24,3.57,0.093,False
+e4b,llama.cpp,CoPR,66.0,65.3,15,13,0.851,0.67,-2.24,3.57,0.093,False
+e4b,little-gemma,CoPR,65.3,65.3,0,0,1.0,0.0,0.0,0.0,0.0,True
