@@ -1098,7 +1098,10 @@ cost $c$ on the target board, replay acceptance on its logged replies, and
 let Eqs.~\eqref{eq:speedup} and~\eqref{eq:energy} say whether drafting pays
 and at which width. Any engine with a batched verify can take
 context-derived drafts, and any engine with ring-buffered sliding-window
-caches would need the snapshot treatment we describe.
+caches would need the snapshot treatment we describe. The same checkpoints reach comparable
+accuracy on a Raspberry~Pi~5 and an iPhone~15~Pro, with other engines and
+sensors, so not as an energy comparison (supplementary Sec.~S2); there the
+mechanisms would pay only with a batched verify.
 The quality standard generalizes too: when a change is meant to be exact,
 comparing outputs byte for byte against the unmodified engine is both stricter
 and cheaper than re-measuring accuracy within its noise.
@@ -1118,11 +1121,6 @@ on or off. Drafting with Gemma~4's trained draft heads, which \lgm{} also suppor
 outside this paper's scope: it needs extra weights resident, while \sys{}
 drafts from the context at no memory cost.
 
-\textbf{Prefix reuse for agent prompts.} \sys{}'s snapshot rule suits
-few-shot prompts that share everything up to the final user turn; agent
-prompts that put per-request tool schemas in the system turn never match it. Reusing the longest common prefix, as \lc{} does,
-with the ring treatment of Sec.~\ref{sec:design}, is the obvious extension.
-
 \textbf{What does not generalize.} The engine comparison covers one board,
 one benchmark (MMLU-Pro, long chain-of-thought replies) and greedy decoding, and
 the energy savings reported here are measured on that workload only. Workloads
@@ -1134,7 +1132,7 @@ multiple-choice chain-of-thought does so heavily, and open-ended generation may
 not---though the replay of Sec.~\ref{sec:where} measures this for any workload
 with recorded outputs (Table~\ref{tab:replay}). Under sampling, drafts are
 verified against samples, and acceptance is expected to fall; we did not
-measure it. \sys{} inherits \lgm{}'s scope, the Gemma~4 family on CUDA. All
+measure it. All
 runs use the 15\,W mode; at the board's 25\,W mode the verify cost, and so the
 best width, may differ.
 
@@ -1153,7 +1151,8 @@ context and how busy the board is: most when the model is in use, little when
 idle power dominates.
 
 \textbf{Future work.} Three extensions follow directly. First, prefix reuse
-that does not depend on request order: longest-common-prefix matching with
+that does not depend on request order and also serves agent prompts whose
+tool schemas precede the final turn: longest-common-prefix matching with
 ring checkpoints at turn boundaries, since a sliding-window ring of
 $W{+}768$ rows can rewind at most 767 positions, fewer than a long reply
 writes. Second, energy measured at the wall with an
