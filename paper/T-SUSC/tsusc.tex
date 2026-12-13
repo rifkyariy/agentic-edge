@@ -47,31 +47,29 @@ d10702804@mail.ntust.edu.tw).}}
 \maketitle
 
 \begin{abstract}
-The usual ways to cut the energy of language-model inference on an edge
-device---a smaller model, a coarser quantization, a shorter chain of
-thought---all change what the model says. Each change then has to be
-re-validated on accuracy, for every model and every device, and a few
-hundred benchmark questions can bound an accuracy change only coarsely. We ask how much energy can be saved on
-a 15\,W edge GPU, an NVIDIA Jetson Orin Nano 8\,GB, while holding the output
-fixed. There, decoding dominates request time, and chain-of-thought replies
-copy so much of their own context that one pass over the weights can emit
-several tokens. \sys{} (Context drafting with Prefix Reuse) extends \lgm{}, an
-open Gemma~4 runtime, so that each weight pass can emit tokens copied from the
-context and a shared prompt prefix is computed once rather than for every
-request, without touching a kernel. On Gemma~4 E2B and E4B, \sys{} uses
-17--19\,\% less module energy per generated token than unmodified \lgm{}
-(\EtwoJA{} vs.\ \EtwoJG{} and \EfourJA{} vs.\ \EfourJG{}\,J) while decoding
-\EtwoSpG$\times$ and \EfourSpG$\times$ faster; against \lc{} on the same
-weights and quantization the energy saving is \EtwoJsav--\EfourJsav\,\%.
-At node level the module's idle power dominates: modelled over a day, the
-saving is \DcEtwoSaveHundred--\DcEfourSaveHundred\,\% of module energy at 100
-requests and \DcEtwoSaveMax--\DcEfourSaveMax\,\% when the board is busy all day. In all
-1{,}900 tested replies to 300 distinct MMLU-Pro questions, under greedy decoding on
-this board and build, \sys{}'s output was byte-identical to \lgm{}'s, so its
-accuracy needs no re-validation; \lc{}'s own $n$-gram drafting changed
-90--93\,\% of replies at the settings that drafted. The saving follows how much
-a workload copies its context, and a model fed with logged replies predicts it
-before deployment.
+Cutting the energy of language-model inference on an edge device usually
+costs accuracy: a smaller model, a coarser quantization or a shorter chain of
+thought all change the answers, which then have to be re-validated. We show
+that on a 15\,W edge GPU, an NVIDIA Jetson Orin Nano 8\,GB running Gemma~4 E2B
+and E4B, the right engine configuration saves energy and time while leaving
+every tested answer unchanged. The configuration, \sys{} (Context drafting
+with Prefix Reuse), runs the open Gemma~4 runtime \lgm{} with three settings
+chosen by measurement on this board: tokens drafted from the prompt and the
+reply so far, three positions verified per pass over the weights, and the
+shared prompt prefix restored from a snapshot instead of recomputed. Together
+they cut module energy per generated token by 17--19\,\% (\EtwoJA{} vs.\
+\EtwoJG\,J on E2B, \EfourJA{} vs.\ \EfourJG\,J on E4B) and decode
+\EtwoSpG$\times$ and \EfourSpG$\times$ faster than unmodified \lgm{}; against
+\lc{} on the same weights and quantization the energy saving is
+\EtwoJsav--\EfourJsav\,\%. All 1{,}900 tested replies to 300 MMLU-Pro
+questions were byte-identical to \lgm{}'s, under greedy decoding on this board
+and build, so accuracy needs no re-validation; \lc{}'s own $n$-gram drafting
+changed 90--93\,\% of its replies. A simple model predicts the speedup, and on
+E2B the energy saving, from logged replies and a one-minute measurement of
+verify cost; it is how the configuration was chosen, and how it can be chosen
+on another board. Over a day the saving is \DcEtwoSaveMax--\DcEfourSaveMax\,\%
+of module energy for a board busy all day, and \DcEtwoSaveHundred--\DcEfourSaveHundred\,\%
+at 100 requests, where idle power dominates.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -114,39 +112,43 @@ for a robot, tool calls that echo argument names from the prompt---copy from
 that prompt; how much they copy, and so how much they save, can be measured
 from their logs (Sec.~\ref{sec:where}).
 
-Both observations have a known remedy that leaves greedy output intact.
-Speculative decoding~\cite{leviathan2023,chen2023} with greedy verification
-accepts a drafted token only where it equals the model's own choice, and
-drafting from the context itself---prompt-lookup decoding~\cite{pld},
-LLMA~\cite{llma}, SuffixDecoding~\cite{suffixdecoding}---costs nothing to run. Prefix caching~\cite{vllm,sglang}
-skips work whose result is already known. The engineering question is whether
-they pay on a board with little compute headroom, inside a runtime built around
-sliding-window ring buffers. We show that they do, and that the speed turns into an energy saving, and contribute:
+\textbf{What is new.} The ingredients are known: speculative
+decoding~\cite{leviathan2023,chen2023} keeps greedy output when it accepts a
+drafted token only where the model agrees, drafting from the context
+itself~\cite{pld,llma,suffixdecoding} costs nothing to run, and prefix
+caching~\cite{vllm,sglang} skips work whose result is already known. What is
+not known is which configuration of them saves energy on a board with little
+compute headroom, and by how much, when the answers must not change. That is
+not automatic. A verify pass over three positions costs 1.47 plain decode steps
+on this GPU (Table~\ref{tab:sweep}), so drafting saves energy only if enough
+drafts are accepted; a benchmark of speculative decoding on datacenter GPUs
+found that it can use \emph{more} energy than plain
+decoding~\cite{dutta2026specenergy}. And prefix reuse has to work in a runtime
+that stores most of its attention cache in ring buffers that wrap during a
+reply. This paper finds the configuration that pays on this board, measures
+what it saves, and gives a way to find it on another. We contribute:
 
 \begin{itemize}
-\item \textbf{\sys{} (Context drafting with Prefix Reuse)}: an extension of
-\lgm{} that turns its batched verify into a decode speedup, feeding it
-prompt-lookup drafts~\cite{pld} at a width matched to this board, and keys its
-key--value (KV) cache snapshot per request so that a shared few-shot prefix is restored rather
-than prefilled (Sec.~\ref{sec:design}).
-\item \textbf{Byte identity as the quality standard.} Every reply is compared
-with unmodified \lgm{}'s reply to the same question. The test has teeth: \lc{}'s
-own drafting, which also verifies greedily, changed 90--93\,\% of its replies
-(Sec.~\ref{sec:lcngram}), so a match in all 1{,}900 tested replies, under greedy decoding on this
-board and build, is strong evidence that nothing but speed changed there
-(Sec.~\ref{sec:method}).
-\item \textbf{Energy measured with accuracy, in the same run}: a comparison
-and ablation of three engines---and of \lc{}'s own $n$-gram drafting---on
-identical weights, quantization, prompts and subsets, reporting module energy
-per generated token (total and above idle) next to accuracy, decode rate and
-prompt tokens processed (Sec.~\ref{sec:results}), and a duty-cycle model that
-puts the per-token saving against the board's idle power over a day
-(Sec.~\ref{sec:duty}).
-\item \textbf{A predictive model of the gain}: speedup follows from the
-acceptance replayed on logged replies and the measured cost of one verify pass
-(Eq.~\ref{eq:speedup}), which matches the live width sweep: a replay of logged
-replies plus a one-minute verify-cost measurement selects the verify width (3
-for \lgm{} on this GPU) without running any engine change.
+\item \textbf{An energy-saving configuration for exact-output inference on a
+15\,W edge GPU.} \sys{} runs \lgm{} with context drafting at verify width~3
+and per-request prefix snapshots. It cuts module energy per token by
+17--19\,\% and decodes 15--17\,\% faster on Gemma~4 E2B and E4B, with all
+1{,}900 tested replies byte-identical, under greedy decoding on this board and
+build. The engine changes are host-side only, with no kernel touched
+(Sec.~\ref{sec:design}, Table~\ref{tab:split}).
+\item \textbf{A way to choose the configuration before running it.} A
+two-input model predicts the decode speedup from acceptance replayed on logged
+replies and the measured cost of one verify pass (Eq.~\ref{eq:speedup}), and
+the energy ratio from the speedup and the power draw (Eq.~\ref{eq:energy}). It
+picked width~3 from logs and a one-minute measurement, and matched the
+measured energy within 0.01 on E2B; on E4B it underestimates the saving
+(Secs.~\ref{sec:sweep} and~\ref{sec:predict}).
+\item \textbf{An evaluation that measures energy and output in the same run.}
+Three engines, and \lc{}'s own $n$-gram drafting, on identical weights,
+prompts and questions, with module energy, accuracy and byte identity
+recorded together; an ablation of each setting; and a daily duty-cycle model
+that shows where the saving matters and where idle power dominates
+(Secs.~\ref{sec:results} and~\ref{sec:duty}).
 \end{itemize}
 
 % ===========================================================================
@@ -956,7 +958,7 @@ the 28. The cost curve is steeper than the $\sim$1.0 step that
 \lgm{}'s authors report for a width-2 verify on the larger Orin
 NX~\cite{littlegemmarepo}; on the Nano it is what caps the width.
 
-\subsection{Gains can be predicted before deployment}
+\subsection{Gains can be predicted before deployment}\label{sec:predict}
 On E2B, the measured accepted tokens per drafted step (0.57, 0.90, 1.12 at
 widths 2--4, on the sweep's 28 questions) match the offline replay of
 Sec.~\ref{sec:where} (0.55, 0.87, 1.08, on all 300) within 0.04 tokens. Every decode step yields one token. If a fraction $m$ of steps draft, each
@@ -1156,18 +1158,18 @@ best width, may differ. Power is on-module (\texttt{VDD\_IN}): consistent across
 engine ratios hold, but below board and wall power.
 
 \section{Conclusion}
-On a 15\,W edge GPU, decode dominates and chain-of-thought replies repeat
-their context. Two host-side changes to \lgm{} built on exactly those
-facts---drafting from the context into its existing verify, and keying its
-existing prefix snapshot per request---make it decode \EtwoSpG$\times$ and
-\EfourSpG$\times$ faster on Gemma~4 E2B and E4B, 17--19\,\% cheaper in energy
-per token (\EtwoSpL$\times$, \EfourSpL$\times$ and \EtwoJsav--\EfourJsav\,\%
-against \lc{} on identical weights and quantization), with all 1{,}900 tested replies byte-identical to unmodified \lgm{}'s under
-greedy decoding on this board and build. The saving carries
-over in proportion to how much a workload copies its context, which a replay of
-recorded replies measures before anything is deployed. Measure where the time
-goes, replay what the model already said, and verify by identity: speed of this
-kind needs no accuracy trade to justify it.
+Energy on an edge board can be saved without giving up accuracy. On a 15\,W
+Jetson Orin Nano, one configuration of the Gemma~4 runtime \lgm{}---drafting
+from the context, three positions verified per weight pass, and the shared
+prompt prefix restored rather than recomputed---cuts module energy per token
+by 17--19\,\% and decodes \EtwoSpG$\times$ and \EfourSpG$\times$ faster on
+E2B and E4B (\EtwoJsav--\EfourJsav\,\% less energy than \lc{} on the same
+weights), with all 1{,}900 tested replies byte-identical under greedy decoding
+on this board and build. The configuration was chosen from logged replies and
+a one-minute measurement, and the same model tells another board whether it
+pays. How much a deployment saves depends on how much its replies copy their
+context and how busy the board is: most when the model is in use, little when
+idle power dominates.
 
 \textbf{Future work.} Three extensions follow directly. First, prefix reuse
 that does not depend on request order: longest-common-prefix matching with
