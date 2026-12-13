@@ -88,7 +88,8 @@ with open(os.path.join(OUT, "t33_table.tex"), "w") as f:
     f.write("\\begin{tabular}{@{}llrrrr@{}}\n\\toprule\nModel & Engine & P50 & P95 & P99 & Cold \\\\\n\\midrule\n")
     for L in lat:
         name = {"llama.cpp": "\\lc{}", "little-gemma": "\\lgm{}", "CoPR": "\\sys{}"}[L["engine"]]
-        f.write("%s & %s & %.1f & %.1f & %.1f & %.1f \\\\\n" % (L["model"].upper(), name, L["p50_s"], L["p95_s"], L["p99_s"], L["cold_mean_s"]))
+        shade = "\\rowcolor{oursbg}" if L["engine"] == "CoPR" else ""   # the paper's CoPR shading
+        f.write("%s%s & %s & %.1f & %.1f & %.1f & %.1f \\\\\n" % (shade, L["model"].upper(), name, L["p50_s"], L["p95_s"], L["p99_s"], L["cold_mean_s"]))
     f.write("\\bottomrule\n\\end{tabular}\n")
 for x in (therm, memr, lat):
     for r in x: print(r)

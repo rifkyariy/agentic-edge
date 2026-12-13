@@ -24,11 +24,11 @@
 
 \newcommand{\sys}{CoPR}
 \newcommand{\ours}{\sys{}\,(ours)}
-\definecolor{oursbg}{gray}{0.88}
 % one palette for every figure (dataviz reference slots 1-2): blue = what CoPR
 % adds or reuses, orange = drafted tokens, grey = everything else; text stays black
 \definecolor{serA}{HTML}{257DE0}\definecolor{serB}{HTML}{F47230}
 \colorlet{tintA}{serA!16}\colorlet{tintB}{serB!22}\colorlet{tintN}{black!7}
+\colorlet{oursbg}{serA!16}   % CoPR rows/columns in tables = the figures' blue tint
 \newcolumntype{O}{>{\columncolor{oursbg}}c}
 \newcommand{\lc}{llama.cpp}
 \newcommand{\lgm}{little-gemma}
@@ -184,9 +184,9 @@ gives a model-free, output-preserving change that fits \lgm{}'s ring-buffer
 cache on an 8\,GB board.
 
 \begin{table}[t]
-\caption{Related acceleration methods. All drafting methods keep greedy output
-in principle; whether they do in practice depends on the kernels
-(Sec.~\ref{sec:exact})}
+\caption{Related speed-up methods. Every drafting method keeps greedy output in
+principle; whether it does in practice depends on the kernels
+(Sec.~\ref{sec:exact}).}
 \label{tab:related}
 \centering\footnotesize
 \setlength{\tabcolsep}{2pt}
@@ -242,7 +242,8 @@ Table~\ref{tab:split} lists what \sys{} adds. We are not affiliated with the
 \section{Where the Time Goes}\label{sec:where}
 
 \begin{table}[t]
-\caption{Baseline anatomy, Gemma~4 E2B on the Jetson Orin Nano at 15\,W, 300 MMLU-Pro questions}
+\caption{Where the time goes: the two baselines on Gemma~4 E2B, 300 MMLU-Pro
+questions, Jetson Orin Nano at 15\,W.}
 \label{tab:where}
 \centering\footnotesize
 \begin{tabular}{@{}lcc@{}}
@@ -330,15 +331,15 @@ a token-counted context, and a 2{,}048-token answer budget).
 \draw[ar] (dec) |- (emit);
 \draw[ar] ([xshift=4mm]emit.north) -- node[lab,right=1pt]{history} ([xshift=4mm]dr.south);
 \end{tikzpicture}
-\caption{Request flow through \sys{}. Shaded: what \sys{} adds to \lgm{}
-(Table~\ref{tab:split}); everything else, including every GPU kernel, is
-upstream. Host-side changes only.}
+\caption{How a request flows through \sys{}. Shaded boxes are what \sys{} adds to
+\lgm{} (Table~\ref{tab:split}). Everything else, including every GPU kernel,
+is unchanged.}
 \label{fig:arch}
 \end{figure}
 
 \begin{table}[t]
-\caption{What upstream \lgm{} provides, what \sys{} adds, and what only the
-benchmark needs (both the \lgm{} and \sys{} rows carry the last group)}
+\caption{What \lgm{} already had, what \sys{} adds, and what only the benchmark
+needs. Both the \lgm{} and \sys{} rows in this paper include the last group.}
 \label{tab:split}
 \centering\footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -425,14 +426,13 @@ and no draft model.
 \node[font=\scriptsize,anchor=west,align=left] at ($(o2.east)+(0.12,0)$)
   {both drafts hold, plus the\\[-1pt]model's own next token:\\[-1pt]3 tokens, one pass};
 \end{tikzpicture}}
-\caption{Prompt-lookup drafting with greedy verification. (1) The last three
-tokens of the reply are matched against their most recent earlier occurrence in
-prompt or reply. (2) The tokens that followed it become the draft. (3) One
-batched forward pass computes the model's own greedy choice after every input
-position. Drafts are accepted left to right while they equal those choices; the
-first mismatch is replaced by the model's choice and the rest discarded, so the
-emitted text is exactly what one-token-at-a-time greedy decoding produces. Here
-both drafts hold and the pass also yields the next token.}
+\caption{Prompt-lookup drafting with greedy verification. (1) The reply's last three
+tokens are found earlier in the prompt or the reply. (2) The tokens that
+followed them there become the draft. (3) One pass over the weights computes
+the model's own choice after each position. A draft token is kept only if it
+equals that choice; at the first mismatch the model's choice is used and the
+rest is dropped, so the output is what plain greedy decoding would give. Here
+both drafts hold, so one pass yields three tokens.}
 \label{fig:lookup}
 \end{figure}
 
@@ -505,16 +505,14 @@ cheap (Sec.~\ref{sec:overhead}).
 }
 \node[font=\scriptsize,anchor=north,align=center] at ($(r5.south)+(0.18,-0.05)$) {position $p$ $\to$ row $p \bmod (W{+}768)$, so a long reply wraps;\\saved \emph{whole} at the snapshot};
 \end{tikzpicture}}
-\caption{Shared-prefix KV reuse. A request that misses the cached prefix saves
-the KV state at the start of its final user turn; the next request whose
-prompt begins with exactly those tokens restores it and prefills only its
-question. Global-attention rows below the snapshot are never overwritten by
-later positions of the same subject, but the sliding-window layers are rings
-that a long reply wraps over, so the ring is stored whole---its exact content
-at the snapshot position---and rewritten on restore. Each ring holds the
-window $W{=}512$ plus 768 spare rows for a batched prefill chunk, 1{,}280 rows
-in all; the logged snapshot sizes, 39.0\,MiB (E2B) and 114.0\,MiB (E4B), match
-exactly this layout.}
+\caption{Shared-prefix KV reuse. Requests on one subject start with the same tokens.
+The first request saves the cache at the end of that shared part; the next
+one restores it and computes only its own question. Global-attention layers
+keep one row per position, so the saved rows stay valid. Sliding-window
+layers are rings that a long reply overwrites, so each ring is saved whole and
+copied back on restore. A ring holds the window ($W{=}512$) plus 768 spare
+rows, 1{,}280 in all; this layout reproduces the logged snapshot sizes,
+39.0\,MiB (E2B) and 114.0\,MiB (E4B).}
 \label{fig:reuse}
 \end{figure}
 
@@ -678,13 +676,13 @@ Subsets & seeds 20260918/19/20, ids in the repository \\
 \section{Results}\label{sec:results}
 
 \begin{table*}[t]
-\caption{Engines on the Jetson Orin Nano 8\,GB at 15\,W, MMLU-Pro, $n{=}300$ per cell.
-Energy is module energy (INA3221 \texttt{VDD\_IN}) over the working window per generated token. \textbf{Bold}: best in row, whichever engine; shaded: the
-proposed system. The \lc{} column runs without speculative decoding;
-\lc{}+$n$-gram is \lc{}'s own drafting at the fastest of the three settings
-tried (width~4, not exact); its power and energy are not reported (--,
-Sec.~\ref{sec:method}). Lowest power is not bolded: it does not imply lowest
-energy.}
+\caption{Main results: three engines on the same weights, 300 MMLU-Pro questions per
+cell, Jetson Orin Nano at 15\,W. Energy is module energy (INA3221
+\texttt{VDD\_IN}) per generated token. Shaded: \sys{}. Bold: best in the row.
+\lc{}+$n$-gram is \lc{}'s own drafting at its fastest setting (width~4); it
+changed most replies, and its energy is not reported because its clocks were
+pinned (Sec.~\ref{sec:method}). Lowest power is not bolded: it does not mean
+lowest energy.}
 \label{tab:main}
 \centering
 \setlength{\tabcolsep}{3.8pt}
@@ -732,8 +730,8 @@ equivalence margin (TOST $p{=}\ToEtwoP$ and $\ToEfourP$). Between \sys{} and
 \lgm{} the question does not arise: the replies are the same.
 
 \begin{table}[t]
-\caption{Every reply compared with unmodified \lgm{}'s reply to the same
-question (MMLU-Pro, 300 distinct questions per model)}
+\caption{Every \sys{} reply compared with unmodified \lgm{}'s reply to the same
+question (300 distinct MMLU-Pro questions per model).}
 \label{tab:counts}
 \centering\footnotesize
 \input{t13_table}
@@ -758,11 +756,11 @@ E4B against \lc{} because \lgm{}'s own decode advantage is larger there
 \subsection{Which settings matter}\label{sec:ablation}
 
 \begin{table}[t]
-\caption{Ablation, $n{=}300$ per row. The first row is \lgm{}; \sys{} with
-every switch off reproduced it byte for byte on two pre-run gate checks of 14
-and 28 questions (a 300-question no-switch run was not made). Every other row's
-replies are byte-identical to \lgm{}'s (1{,}800 replies: 600 main and 1{,}200 ablation). The reuse-only rows
-ran with pinned clocks. Bold: best per column within a model.}
+\caption{Which settings matter: each switch alone and both together, 300 questions
+per row. The first row is \lgm{}; \sys{} with every switch off matched it byte
+for byte in two checks of 14 and 28 questions. Every other row's replies are
+byte-identical to \lgm{}'s. The reuse-only rows ran with pinned clocks
+(Sec.~\ref{sec:method}). Bold: best in the column for each model.}
 \label{tab:ablation}
 \centering\footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -805,9 +803,9 @@ unpinned, is the cleaner measure of what reuse adds.
 \subsection{Choosing the verify width}\label{sec:sweep}
 
 \begin{table}[t]
-\caption{Verify-width selection: 28 s1 questions per row (2 per subject),
-\sys{} with reuse and lookup on, all 224 replies byte-identical to \lgm{}. Last
-row: the chosen width over all 300 questions (Table~\ref{tab:main})}
+\caption{Choosing the verify width: 28 questions from s1 (two per subject) per row,
+\sys{} with both switches on. All 224 replies match \lgm{}. The last row is
+the chosen width on all 300 questions (Table~\ref{tab:main}).}
 \label{tab:sweep}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -924,8 +922,8 @@ separate decode power from the rest of the window. We therefore claim the
 energy predictor for E2B only; on E4B it is conservative.
 
 \begin{table}[t]
-\caption{Replayed prompt-lookup acceptance, in tokens per decode step, on
-recorded greedy replies from other engines, modes and tasks; no device time}
+\caption{Predicted, not measured: prompt-lookup acceptance replayed on recorded
+greedy replies, in tokens per decode step. No device time is needed.}
 \label{tab:replay}
 \centering\footnotesize
 \setlength{\tabcolsep}{2pt}
@@ -957,9 +955,10 @@ copies somewhat less than E2B, consistent with its smaller measured gain.
 \subsection{Against \lc{}'s own $n$-gram drafting}\label{sec:lcngram}
 
 \begin{table}[t]
-\caption{\lc{}'s own $n$-gram drafting against \sys{}, E2B, subset s1 ($n{=}100$). ``Exact'': replies identical to the
-same engine without drafting (ref.: that engine itself; for \sys{}, \lgm{}).
-Bold: best per column; accuracy not bolded (no significant difference).}
+\caption{\lc{}'s own $n$-gram drafting against \sys{}, E2B, subset s1 (100
+questions). ``Exact'' counts replies identical to the same engine without
+drafting (for \sys{}: \lgm{}). Bold: best in the column. Accuracy is not
+bolded: no difference is significant.}
 \label{tab:lcngram}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -1020,8 +1019,8 @@ We did not check the logs for allocation failures. The real cost of the
 configuration is the verify pass (Sec.~\ref{sec:sweep}).
 
 \begin{table}[t]
-\caption{Request latency (s) over 300 MMLU-Pro questions per row: percentiles
-of warm requests; ``Cold'': mean first request of a run}
+\caption{Request latency in seconds, 300 MMLU-Pro questions per row. P50--P99 cover
+warm requests; ``Cold'' is the mean first request of a run. Shaded: \sys{}.}
 \label{tab:latency}
 \centering\footnotesize
 \input{t33_table}
@@ -1053,10 +1052,10 @@ by idle power, and there the larger lever is putting the board to sleep;
 \begin{figure}[t]
 \centering
 \input{t69_fig}
-\caption{Daily module energy saved by \sys{} over \lgm{} (Eq.~\ref{eq:day})
-against requests per day, from the measured idle power and per-request energy
-of the MMLU-Pro runs. Each line ends where \lgm{} is busy all day; dots mark
-100 requests per day. A model, not a measurement of a deployed node.}
+\caption{Daily module energy saved by \sys{} over \lgm{}, modelled from the measured
+idle power and per-request energy (Eq.~\ref{eq:day}). Dots: 100 requests a
+day. Line ends: \lgm{} busy all day. A model, not a measurement of a deployed
+board.}
 \label{fig:duty}
 \end{figure}
 
