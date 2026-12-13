@@ -29,6 +29,8 @@
 % adds or reuses, orange = drafted tokens, grey = everything else; text stays black.
 % IEEE CS Transactions art guide: lines >= 1 pt, meaningful tones > 30 % grey
 % (tintA prints at ~31 % grey), figure text 8 pt sans, no descriptions inside figures.
+% side-by-side figures share one drawing height so their captions line up
+\newcommand{\figbox}[1]{\parbox[b][114pt][b]{\columnwidth}{\centering #1}}
 \tikzset{figbase/.style={font=\footnotesize\sffamily, line width=1pt, >={Latex[length=2mm]}}}
 % Black-and-white safe: tintA is clearly darker than tintN, drafted tokens
 % also carry a dashed border, and the model's own token a thick border.
@@ -396,7 +398,7 @@ and no draft model.
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[figbase,
+\figbox{\begin{tikzpicture}[figbase,
   tok/.style={draw,rounded corners=1pt,minimum height=5mm,minimum width=8.4mm,inner sep=1pt,font=\footnotesize\ttfamily},
   ctx/.style={tok,fill=tintN},
   key/.style={tok,fill=tintA},
@@ -429,7 +431,7 @@ and no draft model.
 \node[cp]  (o1) at (v1 |- 0,-3.2) {m/s};
 \node[own] (o2) at (v2 |- 0,-3.2) {.};
 \foreach \i in {0,1,2} \draw[->] (vb.south -| v\i) -- (o\i.north);
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{One prompt-lookup step at verify width $B{=}3$. Shaded: the matched
 tokens; dashed: drafted tokens; thick border: the model's own next token.
 Numbers mark the three steps described in Sec.~\ref{sec:lookup}.}
@@ -487,7 +489,7 @@ a match decodes normally, and the search itself is cheap
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[figbase,
+\figbox{\begin{tikzpicture}[figbase,
   seg/.style={draw,minimum height=5.5mm,inner sep=2pt,anchor=west},
   lab/.style={anchor=east}]
 \node[lab] at (-0.1,0) {request $k$};
@@ -504,7 +506,7 @@ a match decodes normally, and the search itself is cheap
 \node[lab] at (-0.1,-2.85) {ring layers};
 \foreach \i in {0,...,9} \node[draw,minimum width=3.6mm,minimum height=4.5mm,inner sep=0pt,fill=tintA,anchor=west] at (\i*0.36,-2.85) {};
 \node[anchor=west] at (3.75,-2.85) {saved whole};
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{Shared-prefix KV reuse between two requests on the same subject. Shaded:
 the state saved at the end of the shared prefix and restored by the next
 request.}
