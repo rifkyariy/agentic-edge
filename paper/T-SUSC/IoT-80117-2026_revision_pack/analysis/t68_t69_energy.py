@@ -103,7 +103,7 @@ for model in ("e2b", "e4b"):
         rows69.append(dict(model=model, requests_per_day=N, E_day_lg_kJ=eg / 1e3,
                            E_day_copr_kJ=ea / 1e3, saving_pct=100 * (1 - ea / eg)))
     tag = {"e2b": "Etwo", "e4b": "Efour"}[model]
-    mac("Dc%sNmax" % tag, nmax, 0)
+    MAC.append("\\newcommand{\\Dc%sNmax}{%s}" % (tag, format(nmax, ",").replace(",", "{,}")))  # thousands separator, as in the text
     mac("Dc%sSaveMax" % tag, 100 * (1 - e_day(a, nmax) / e_day(g, nmax)), 1)
     mac("Dc%sSaveHundred" % tag, 100 * (1 - e_day(a, 100) / e_day(g, 100)), 1)
     mac("Dc%sIdleDay" % tag, g["p_idle"] * 86400 / 1e3, 0)
