@@ -64,6 +64,12 @@ def replay_progress(lines):
         except OSError:
             pass
         what = "bench_prompts.py replay"
+        # bench_prompts.py prints no per-reply line: count the replies it has written;
+        # they are compared all at once when the leg ends.
+        o = re.search(r"--out (\S+)", bench[0])
+        written = sum(1 for f in glob.glob(os.path.join(o.group(1), "samples_*.jsonl")) for _ in open(f)) if o else 0
+        return {"what": what + " (compared at the end of the leg)", "done": written, "total": total,
+                "same": None, "diff": None, "pct": round(100 * written / total) if total else None}
     leg = []
     for l in reversed(lines):
         if l.startswith("==") or " start " in l:
