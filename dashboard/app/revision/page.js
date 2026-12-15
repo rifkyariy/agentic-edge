@@ -45,10 +45,11 @@ export default function RevisionPage() {
           <h2>Progress</h2>
           {s.run && <Bar label={`Now: ${s.run.run}`} pct={s.run.pct}
             note={`${s.run.done}/${s.run.total} questions · ${s.run.elapsed} elapsed · about ${s.run.eta} left (lm-eval's count)`} />}
-          {s.current && s.chain.step_hours != null && <Bar label={`Step: ${s.current}`} pct={s.chain.step_pct}
+          {s.current && s.chain?.step_hours != null && <Bar label={`Step: ${s.current}`} pct={s.chain.step_pct}
             note={`started ${s.chain.step_started} · planned ${s.chain.step_hours} h (estimate)`} />}
-          <Bar label="Whole chain" pct={s.chain.pct}
-            note={`about ${s.chain.hours_left} h left · finish around ${s.chain.finish} (estimate from planned hours per step)`} />
+          {s.chain && <Bar label="Whole chain" pct={s.chain.pct}
+            note={`about ${s.chain.hours_left} h left · finish around ${s.chain.finish} (estimate from planned hours per step)`} />}
+          {!s.chain && !s.run && <p className="setup-hint">No progress data from the board yet (its status script may be older than this page).</p>}
         </section>
         <section className="card">
           <h2>Steps</h2>
