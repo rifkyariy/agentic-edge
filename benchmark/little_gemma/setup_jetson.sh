@@ -21,6 +21,8 @@
 # Nothing in the forward pass, sampling, tokenizer or kernels is touched.
 #
 #   AE=1 ./little_gemma/setup_jetson.sh       # the proposed engine (S9)
+#   INSTR=1 ./little_gemma/setup_jetson.sh    # S9 + T65 instrumentation, own tree
+#   REUSE=1 ./little_gemma/setup_jetson.sh    # + T04 multi-slot / turn-checkpoint reuse, own tree
 #
 # builds the same pin with ae.patch on top, in its own tree
 # (~/build/little-gemma-ae), so the S3 binary is never rebuilt under it.
@@ -34,6 +36,11 @@ PIN="${LG_COMMIT:-aee759d}"           # cortexist/little-gemma, 2026-09 main
 SRC=~/build/little-gemma
 PATCHES="agentic-edge.patch"
 [ "${AE:-0}" = 1 ] && { SRC=~/build/little-gemma-ae; PATCHES="agentic-edge.patch ae.patch"; }
+# INSTR=1 (T65): ae.patch plus instr.patch (-dump DIR [-top2]) in a third tree, so
+# neither the S3 nor the paper's S9 binary is ever rebuilt with instrumentation.
+[ "${INSTR:-0}" = 1 ] && { SRC=~/build/little-gemma-instr; PATCHES="agentic-edge.patch ae.patch instr.patch"; }
+# REUSE=1 (T04): + reuse.patch (-reuse-slots K, -reuse-turns C), its own tree too.
+[ "${REUSE:-0}" = 1 ] && { SRC=~/build/little-gemma-reuse; PATCHES="agentic-edge.patch ae.patch instr.patch reuse.patch"; }
 CMAKE=~/build/cmake/bin/cmake         # no cmake on PATH, no sudo: the one llama.cpp used
 export PATH=/usr/local/cuda/bin:$PATH
 

@@ -8,7 +8,7 @@ Every result in this repository as tables, **generated from the committed data**
 
 ## 1. The manuscript's tables, from the data
 
-Rebuilt from `findings/runs/jetson/` by the functions `paper_tables.py` checks against the paper (203 values match), in the paper's layout. Table VII (the replay) follows once its token cache is filled.
+Rebuilt from `findings/runs/jetson/` by the functions `paper_tables.py` checks against the paper (175 values match), in the paper's layout, keeping energy the paper omits for pinned-clock runs. Table VII (the replay) follows once its token cache is filled.
 
 ### Table I — Baseline anatomy, E2B, Jetson at 15 W
 
@@ -64,7 +64,7 @@ Energy is board DC energy over the working window per generated token. Bold: bes
 | CoPR (ours), width 3 | 100/100 | 54 | 29.54 | **23.8** | **0.369** | **0.207** | 4.55 | 2026-10-04 |
 | CoPR (ours), repeat | 100/100 | 54 | **29.78** | 24.6 | 0.404 | 0.219 | 5.01 | 2026-10-07 |
 
-Exact: replies identical to the same engine without drafting. Bold: best per column; accuracy not bolded (all tied). Rows of the same date share the board's idle floor. ✝ This run never drafted (no draft-acceptance line in any of its 100 requests): it is a plain llama.cpp rerun. The paper prints 0.225 and 0.370 for the width-4 'above idle' and CoPR 'J/tok' cells; the data gives 0.224 and 0.369 (the paper rounded twice).
+Exact: replies identical to the same engine without drafting. Bold: best per column; accuracy not bolded (all tied). Rows of the same date share the board's idle floor. ✝ This run never drafted (no draft-acceptance line in any of its 100 requests): it is a plain llama.cpp rerun. The n-gram rows and the repeat ran with pinned clocks: the paper reports no energy for them, kept here as measured.
 
 </details>
 
@@ -87,7 +87,7 @@ Exact: replies identical to the same engine without drafting. Bold: best per col
 | + prefix reuse | 15.47 | **385** | 47.6 | 0.853 | 300/300 |
 | + both (CoPR, ours) | 17.67 | **385** | **41.6** | **0.676** | 300/300 |
 
-The first row of each model is little-gemma (S3); CoPR with every switch off reproduces it byte for byte. Bold: best per column within a model. The prefix-reuse rows ran on 2026-10-07/08 with the Jetson's clocks pinned (+5–9% energy).
+The first row of each model is little-gemma (S3); CoPR with every switch off reproduces it byte for byte. Bold: best per column within a model. The prefix-reuse rows ran on 2026-10-07/08 with the Jetson's clocks pinned (+5–9% energy): the paper reports no energy for them.
 
 </details>
 
@@ -109,9 +109,9 @@ The first row of each model is little-gemma (S3); CoPR with every switch off rep
 
 </details>
 
-### Table VIII — Same checkpoint and 300 questions on other edge devices
+### Sec. VIII — Same checkpoint and 300 questions on other edge devices
 
-![table8](tables/table8.svg)
+![sec8_devices](tables/sec8_devices.svg)
 
 <details><summary>as text</summary>
 
@@ -640,8 +640,8 @@ From `paper_tables.py --table issues`:
    So its 100/100 'exact' is plain decoding and its +3% is day-to-day spread;
    it says nothing about whether width-3 drafting in llama.cpp is exact.
 2. Runs from 2026-10-07 19:30 on had the Jetson's clocks pinned (jetson_clocks,
-   RESULTS 7.7): CPU at its 1,497.6 MHz cap instead of scaling. The paper puts the
-   cross-day energy band down to idle floor and temperature without naming it.
+   RESULTS 7.7): CPU at its 1,497.6 MHz cap instead of scaling. The paper reports
+   no energy for these runs (Sec. V), only speed.
      run                                  started            CPU MHz idle W
      mmlupro100-e2b-s1                    20260922-002204        902   4.49
      mmlupro100-ae-full-e2b-s1            20261004-222749        870   4.55

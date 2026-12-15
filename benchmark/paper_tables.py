@@ -5,7 +5,7 @@ and check every number against the paper.
     python3 benchmark/paper_tables.py            # all tables, with checks
     python3 benchmark/paper_tables.py --table 3  # one table
 
-"Never Compute Twice: Exact-Output Speedups for Gemma 4 on Edge Devices".
+"Never Compute Twice: Exact-Output Speedups for Gemma 4 on an Edge GPU".
 Every figure below is recomputed from raw per-run files — lm-eval samples,
 run_measured.sh summaries and telemetry, engine logs — never copied from the
 text. Each line prints the paper's value next to the recomputed one; the exit
@@ -13,12 +13,12 @@ status is 1 if any differs at the paper's precision.
 
 Inputs (see README.md, "Reproducing the paper"):
     findings/runs/jetson/<run>/      the Jetson runs (collect_runs.py --paper)
-    findings/export/                 the Pi baseline runs (Table VIII)
-    findings/phone/                  the iPhone runs (Table VIII)
+    findings/export/                 the Pi baseline runs (Sec. VIII)
+    findings/phone/                  the iPhone runs (Sec. VIII)
 
 Not rebuilt here: Table VII and the Sec. III replay figures, which
 replay_lookup.py computes once its token cache is filled, and the Pi
-batched-verify costs of Sec. VII, whose llama-batched-bench output is still
+batched-verify costs of Sec. VIII, whose llama-batched-bench output is still
 only on the Pi. Stdlib only.
 """
 import argparse
@@ -43,12 +43,7 @@ FAILS = []
 # Places where the data is right and the manuscript is not, found by this
 # script. Printed every time and kept out of the failure count; fix the paper,
 # then delete the entry here and the check turns strict again.
-ERRATA = {
-    "mmlupro100-ngram-n3m3-e2b-s1: above idle":
-        "0.22447 J rounded twice (0.2245 -> 0.225); correct value 0.224",
-    "mmlupro100-ae-full-e2b-s1: J/tok":
-        "0.36947 J rounded twice (0.3695 -> 0.370); correct value 0.369",
-}
+ERRATA = {}
 
 
 def check(label, paper, got):
@@ -213,11 +208,11 @@ def table3():
     print("\nTable III — engines on the Jetson Orin Nano at 15 W, n=300 per cell")
     paper = {  # acc, decode, prompt/q, wall/q, W generating, J/tok, above idle
         ("e2b", "llama.cpp"): ("52.7", "23.00", "381", "31.0", "10.26", "0.465", "0.258"),
-        ("e2b", "llama.cpp+n-gram"): ("53.3", "26.63", "381", "27.9", "10.84", "0.429", "0.228"),
+        ("e2b", "llama.cpp+n-gram"): ("53.3", "26.63", "381", "27.9", None, None, None),
         ("e2b", "little-gemma"): ("53.0", "25.58", "1,444", "28.3", "10.86", "0.446", "0.254"),
         ("e2b", "CoPR"): ("53.0", "29.52", "385", "24.1", "10.58", "0.370", "0.207"),
         ("e4b", "llama.cpp"): ("66.0", "11.62", "381", "62.6", "10.77", "0.965", "0.552"),
-        ("e4b", "llama.cpp+n-gram"): ("65.0", "13.83", "381", "54.3", "11.53", "0.871", "0.487"),
+        ("e4b", "llama.cpp+n-gram"): ("65.0", "13.83", "381", "54.3", None, None, None),
         ("e4b", "little-gemma"): ("65.3", "15.05", "1,446", "51.9", "11.62", "0.838", "0.490"),
         ("e4b", "CoPR"): ("65.3", "17.67", "385", "41.6", "11.39", "0.676", "0.396"),
     }
@@ -228,14 +223,15 @@ def table3():
         check(tag + "decode tok/s", dec, f(p["decode"], 2))
         check(tag + "prompt tokens processed / q", pq, thousands(p["prompt_q"]))
         check(tag + "wall time / question s", wall, f(p["wall_q"], 1))
-        check(tag + "mean power generating W", w, f(p["gen_w"], 2))
-        check(tag + "energy / generated token J", j, f(p["j_tok"], 3))
-        check(tag + "  above idle J", ji, f(p["j_tok_idle"], 3))
+        if w:  # None: pinned clocks, the paper reports no energy for these runs
+            check(tag + "mean power generating W", w, f(p["gen_w"], 2))
+            check(tag + "energy / generated token J", j, f(p["j_tok"], 3))
+            check(tag + "  above idle J", ji, f(p["j_tok_idle"], 3))
     print("  replies identical:")
     a, b = replies(run_dir("", "e2b", "s1")), replies(run_dir("lg-", "e2b", "s1"))
-    check("E2B s1 llama.cpp vs little-gemma (note a)", "12/100", "%d/100" % identical(a, b))
+    check("E2B s1 llama.cpp vs little-gemma", "12/100", "%d/100" % identical(a, b))
     for m, want in (("e2b", "29/300"), ("e4b", "20/300")):
-        check("%s llama.cpp+n-gram vs llama.cpp, no drafting (note f)" % m.upper(), want,
+        check("%s llama.cpp+n-gram vs llama.cpp, no drafting" % m.upper(), want,
               "%d/300" % identical(pooled_replies(ROW["llama.cpp+n-gram"], m), pooled_replies("", m)))
         check("%s CoPR vs little-gemma" % m.upper(), "300/300",
               "%d/300" % identical(pooled_replies("ae-full-", m), pooled_replies("lg-", m)))
@@ -243,25 +239,21 @@ def table3():
 
 def table4():
     print("\nTable IV — llama.cpp's own n-gram drafting against CoPR, E2B, s1 (n=100)")
-    rows = [  # run, exact-against, paper (exact, acc, decode, wall, J/tok, above idle)
-        ("mmlupro100-e2b-s1", None, ("-", "56", "23.04", "27.9", "0.466", "0.259")),
-        ("mmlupro100-ngram-n3m2-e2b-s1", "mmlupro100-e2b-s1", ("100/100", "56", "23.80", "27.4", "0.491", "0.266")),
-        ("mmlupro100-ngram-n3m3-e2b-s1", "mmlupro100-e2b-s1", ("8/100", "56", "26.97", "26.1", "0.424", "0.225")),
-        ("mmlupro100-ngram-default-e2b-s1", "mmlupro100-e2b-s1", ("9/100", "53", "25.15", "26.8", "0.458", "0.249")),
-        ("mmlupro100-ae-full-e2b-s1", "mmlupro100-lg-e2b-s1", ("100/100", "54", "29.54", "23.8", "0.370", "0.207")),
-        ("mmlupro100-ae-full-r2-e2b-s1", "mmlupro100-lg-e2b-s1", ("100/100", "54", "29.78", "24.6", "0.404", "0.219")),
+    rows = [  # run, exact-against, paper (exact, acc, decode, wall)
+        ("mmlupro100-e2b-s1", None, ("-", "56", "23.04", "27.9")),
+        ("mmlupro100-ngram-n3m2-e2b-s1", "mmlupro100-e2b-s1", ("100/100", "56", "23.80", "27.4")),
+        ("mmlupro100-ngram-n3m3-e2b-s1", "mmlupro100-e2b-s1", ("8/100", "56", "26.97", "26.1")),
+        ("mmlupro100-ngram-default-e2b-s1", "mmlupro100-e2b-s1", ("9/100", "53", "25.15", "26.8")),
+        ("mmlupro100-ae-full-e2b-s1", "mmlupro100-lg-e2b-s1", ("100/100", "54", "29.54", "23.8")),
     ]
-    for run, ref, (ex, acc, dec, wall, j, ji) in rows:
+    for run, ref, (ex, acc, dec, wall) in rows:
         path = os.path.join(RUNS, run)
         s, rep = summary(path), replies(path)
-        g = s["tokens"]["generated_tokens"]
         if ref:
             check(run + ": exact", ex, "%d/100" % identical(rep, replies(os.path.join(RUNS, ref))))
         check(run + ": accuracy %", acc, f(accuracy(rep), 0))
         check(run + ": decode tok/s", dec, f(s["tokens"]["decode_tok_s"], 2))
         check(run + ": wall s/q", wall, f(s["wall_s"] / 100, 1))
-        check(run + ": J/tok", j, f(s["power"]["energy_j"] / g, 3))
-        check(run + ": above idle", ji, f(s["power"]["energy_above_idle_j"] / g, 3))
     p, x, y = mcnemar(replies(os.path.join(RUNS, "mmlupro100-ngram-n3m3-e2b-s1")),
                       replies(os.path.join(RUNS, "mmlupro100-e2b-s1")))
     check("width 4 vs no drafting: flips each way", "4/4", "%d/%d" % (x, y))
@@ -273,11 +265,11 @@ def table5():
     paper = {
         "e2b": {"little-gemma": ("25.58", "1,444", "28.3", "0.446"),
                 "+ prompt lookup": ("29.51", "1,444", "24.8", "0.378"),
-                "+ prefix reuse": ("25.81", "385", "27.2", "0.464"),
+                "+ prefix reuse": ("25.81", "385", "27.2", None),
                 "CoPR": ("29.52", "385", "24.1", "0.370")},
         "e4b": {"little-gemma": ("15.05", "1,446", "51.9", "0.838"),
                 "+ prompt lookup": ("17.82", "1,444", "42.7", "0.696"),
-                "+ prefix reuse": ("15.47", "385", "47.6", "0.853"),
+                "+ prefix reuse": ("15.47", "385", "47.6", None),
                 "CoPR": ("17.67", "385", "41.6", "0.676")},
     }
     same = 0
@@ -289,7 +281,8 @@ def table5():
             check(tag + "decode tok/s", dec, f(p["decode"], 2))
             check(tag + "prompt tok / q", pq, thousands(p["prompt_q"]))
             check(tag + "wall s / q", wall, f(p["wall_q"], 1))
-            check(tag + "J / tok", j, f(p["j_tok"], 3))
+            if j:  # None: pinned clocks, no energy in the paper
+                check(tag + "J / tok", j, f(p["j_tok"], 3))
             if col != "little-gemma":
                 same += identical(pooled_replies(ROW[col], m), lg)
     check("replies byte-identical to little-gemma, all six switch rows", "1,800", thousands(same))
@@ -321,8 +314,8 @@ def table6():
     check("replies byte-identical to little-gemma", "224/224", "%d/%d" % (same, total))
 
 
-def table8():
-    print("\nTable VIII — same checkpoint and 300 questions on other edge devices")
+def devices():
+    print("\nSec. VIII — same checkpoint and 300 questions on other edge devices")
     export = json.load(gzip.open(os.path.join(ROOT, "findings", "export", "experiment-full.json.gz")))
     pi = export["boards"]["pi"]["runs"]
     pi_acc = {"e2b": ["mmlupro100-e2b", "mmlupro100-e2b-s2", "mmlupro100-e2b-s3"],
@@ -334,38 +327,32 @@ def table8():
                      "mmlupro-e2b-s3-20261004-115841"],
              "e4b": ["mmlupro-e4b-oq4-s1-20261004-211929", "mmlupro-e4b-oq4-s2-20261005-112446",
                      "mmlupro-e4b-oq4-s3-20261005-152451"]}
-    paper = {"e2b": (("51.7", "6.87", "1.130"), ("51.0", "14.50", "0.354"), ("-1.7", "0.55"), "-0.7"),
-             "e4b": (("65.7", "3.37", "2.223"), ("66.0", "9.18", "0.593"), ("0.0", "1.00"), "0.3")}
-    for m, (pp, ph, (d_jet, p_jet), d_pi) in paper.items():
+    paper = {"e2b": (("51.7", "6.9"), ("51.0", "14.5"), ("-2.0", "0.42")),
+             "e4b": (("65.7", "3.4"), ("66.0", "9.2"), ("0.7", "0.87"))}
+    for m, (pp, ph, (d_jet, p_jet)) in paper.items():
         tag = m.upper() + " "
         acc = sum(pi[r]["summary"]["score"] for r in pi_acc[m]) / 3
         gt = sum(t["gt"] for r in pi_rate[m] for t in pi[r]["timeline"])
         gms = sum(t["gms"] for r in pi_rate[m] for t in pi[r]["timeline"])
-        e = sum(pi[r]["summary_json"]["energy_wh"] * 3600 for r in pi_rate[m])
         check(tag + "Raspberry Pi 5, llama.cpp: accuracy %", pp[0], f(acc, 1))
-        check(tag + "Raspberry Pi 5, llama.cpp: tok/s", pp[1], f(1000 * gt / gms, 2))
-        check(tag + "Raspberry Pi 5, llama.cpp: J/tok", pp[2], f(e / gt, 3))
+        check(tag + "Raspberry Pi 5, llama.cpp: tok/s", pp[1], f(1000 * gt / gms, 1))
         runs = [json.load(gzip.open(os.path.join(ROOT, "findings", "phone", r + ".json.gz"))) for r in phone[m]]
         qs = [q for d in runs for q in d["questions"]]
         gt = sum(t["gt"] for d in runs for t in d["timeline"])
         gms = sum(t["gms"] for d in runs for t in d["timeline"])
-        e = sum(d["device"]["energy_wh"] * 3600 for d in runs)
-        gen = sum(d["device"]["gen_tokens"] for d in runs)
         check(tag + "iPhone 15 Pro, MLX: accuracy %", ph[0], f(100 * sum(bool(q.get("ok")) for q in qs) / len(qs), 1))
-        check(tag + "iPhone 15 Pro, MLX: tok/s", ph[1], f(1000 * gt / gms, 2))
-        check(tag + "iPhone 15 Pro, MLX: J/tok (battery estimate)", ph[2], f(e / gen, 3))
-        # Sec. VII: paired over question ids against the Jetson's llama.cpp run
+        check(tag + "iPhone 15 Pro, MLX: tok/s", ph[1], f(1000 * gt / gms, 1))
+        # paired over question ids against CoPR on the Jetson
         jet = {}
         for s in SUBSETS:
-            with gzip.open(os.path.join(run_dir("", m, s), "samples.jsonl.gz"), "rt") as fh:
+            with gzip.open(os.path.join(run_dir("ae-full-", m, s), "samples.jsonl.gz"), "rt") as fh:
                 for line in fh:
                     x = json.loads(line)
                     jet[x["doc"]["question_id"]] = (None, float(x["exact_match"]) > 0)
         ip = {q["question_id"]: (None, bool(q.get("ok"))) for q in qs}
         p, _, _ = mcnemar(ip, jet)
-        check(tag + "iPhone minus Jetson, points", d_jet, f(accuracy(ip) - accuracy(jet), 1))
-        check(tag + "iPhone vs Jetson, exact McNemar p", p_jet, f(p, 2))
-        check(tag + "iPhone minus Pi, points", d_pi, f(accuracy(ip) - acc, 1))
+        check(tag + "iPhone minus CoPR, points", d_jet, f(accuracy(ip) - accuracy(jet), 1))
+        check(tag + "iPhone vs CoPR, exact McNemar p", p_jet, f(p, 2))
 
 
 def text():
@@ -416,9 +403,9 @@ def text():
 
 
 def issues():
-    """Facts in the data that the manuscript's text gets wrong or leaves out.
-    Printed, not checked: there is no paper value to compare them with."""
-    print("\nWhere the data and the manuscript disagree (informational)")
+    """The raw evidence behind two statements in the manuscript. Printed, not
+    checked: there is no paper value to compare them with."""
+    print("\nEvidence behind Table IV's footnote and Sec. V's clock note (informational)")
     print("  1. Table IV's 'llama.cpp n-gram, width 3' row (n3m2) never drafted.")
     print("     Requests whose llama-server log has a draft-acceptance line:")
     for run in ("mmlupro100-ngram-n3m2-e2b-s1", "mmlupro100-ngram-n3m3-e2b-s1",
@@ -429,8 +416,8 @@ def issues():
     print("     So its 100/100 'exact' is plain decoding and its +3% is day-to-day spread;")
     print("     it says nothing about whether width-3 drafting in llama.cpp is exact.")
     print("  2. Runs from 2026-10-07 19:30 on had the Jetson's clocks pinned (jetson_clocks,")
-    print("     RESULTS 7.7): CPU at its 1,497.6 MHz cap instead of scaling. The paper puts the")
-    print("     cross-day energy band down to idle floor and temperature without naming it.")
+    print("     RESULTS 7.7): CPU at its 1,497.6 MHz cap instead of scaling. The paper reports")
+    print("     no energy for these runs (Sec. V), only speed.")
     print("       %-36s %-17s %8s %6s" % ("run", "started", "CPU MHz", "idle W"))
     for run in ("mmlupro100-e2b-s1", "mmlupro100-ae-full-e2b-s1", "mmlupro100-ae-full-r2-e2b-s1",
                 "mmlupro100-ae-reuse-e2b-s1", "mmlupro100-ngram-n3m3-e2b-s1", "mmlupro100-ngram-n3m2-e2b-s1"):
@@ -440,7 +427,7 @@ def issues():
         print("       %-36s %-17s %8.0f %6.2f" % (run, stamp, sm["thermal"]["cpu_mhz_mean"], sm["power"]["idle_w"]))
 
 
-TABLES = {"1": table1, "3": table3, "4": table4, "5": table5, "6": table6, "8": table8, "text": text, "issues": issues}
+TABLES = {"1": table1, "3": table3, "4": table4, "5": table5, "6": table6, "devices": devices, "text": text, "issues": issues}
 
 
 def main():
@@ -454,7 +441,7 @@ def main():
     if ERRATA:
         print("%d manuscript errata (the data is right, the paper's rounding is not): %s"
               % (len(ERRATA), "; ".join(ERRATA)))
-    print("not rebuilt here: Table VII and the Sec. III replay (replay_lookup.py), the Sec. VII Pi batch costs (on the Pi)")
+    print("not rebuilt here: Table VII and the Sec. III replay (replay_lookup.py), the Sec. VIII Pi batch costs (on the Pi)")
     return 1 if FAILS else 0
 
 

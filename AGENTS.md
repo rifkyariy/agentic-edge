@@ -10,7 +10,7 @@ Nano** (CUDA, 15 W), a **Raspberry Pi 5** (CPU only) and an **iPhone 15 Pro**
 utilisation) measured in the same run.
 
 **The manuscript:** *Never Compute Twice: Exact-Output Speedups for Gemma 4 on
-Edge Devices*. It compares llama.cpp, little-gemma and **CoPR** — little-gemma
+an Edge GPU*. It compares llama.cpp, little-gemma and **CoPR** — little-gemma
 plus `benchmark/little_gemma/ae.patch` (prompt-lookup drafting and exact
 shared-prefix KV reuse) — on the Jetson, with byte identity as the quality
 standard. CoPR is called **S9** or **ae** in run names and older notes. Every
@@ -319,7 +319,7 @@ results. A new run the paper uses goes into `findings/runs/` through
 
 **Still only on the Pi** (on loan as of 2026-10-13; its ssh host key changed —
 verify the new key before trusting it): the thinking-on replies (one Table VII
-row) and the `llama-batched-bench` output (§VII). `replay_lookup.py` was
+row) and the `llama-batched-bench` output (§VIII). `replay_lookup.py` was
 reimplemented in this repo from the paper's description.
 
 Dropped for good: LiteRT-LM (condition C) entirely; the deployed-prompt

@@ -1,0 +1,159 @@
+diff --git a/src/run.c b/src/run.c
+index 4a62651..662ebb7 100644
+--- a/src/run.c
++++ b/src/run.c
+@@ -232,11 +232,48 @@ static int ngram_draft(const int *h, int n, int *d, int k) {
+ // 2nd question on, as llama-server's slot reuses its previous request.
+ static int g_reuse = 0;
+ 
+-static int lcp(const int *a, int na, const int *b, int nb) {
+-    int i = 0;
+-    while (i < na && i < nb && a[i] == b[i]) i++;
+-    return i;
++// agentic-edge -reuse-slots K / -reuse-turns C (T04): K prefix snapshots instead
++// of one, least recently used replaced, each keyed by its exact token prefix; a
++// request restores the LONGEST key that is a prefix of its prompt. With C > 0 a
++// miss also checkpoints at up to C earlier turn boundaries (each <|turn>), so a
++// prompt that shares only its first turns with a cached one restores those.
++// Each slot is a separate px_k/px_v buffer set swapped into the kvcache around
++// the unchanged kvcache_save_prefix/restore_prefix: no backend change. K=1 C=0
++// is exactly the single-snapshot -reuse.
++#define REUSE_SLOTS_MAX 32
++static int g_slots = 1, g_turn_ckpt = 0;
++struct pslot { int n; int *key; void **pk, **pv; unsigned long stamp; };
++static struct pslot g_pslot[REUSE_SLOTS_MAX];
++static unsigned long g_pclock = 0;
++static int pslot_find(const int *p, int np) {            // longest key that prefixes p[0..np)
++    int best = -1;
++    for (int i = 0; i < g_slots; i++) {
++        struct pslot *s = &g_pslot[i];
++        if (s->n && s->n <= np && (best < 0 || s->n > g_pslot[best].n) &&
++            !memcmp(s->key, p, (size_t)s->n * sizeof *p)) best = i;
++    }
++    return best;
++}
++static int pslot_victim(void) {                          // an empty slot, else the least recently used
++    int v = 0;
++    for (int i = 0; i < g_slots; i++) {
++        if (!g_pslot[i].n) return i;
++        if (g_pslot[i].stamp < g_pslot[v].stamp) v = i;
++    }
++    return v;
+ }
++static void pslot_use(struct kvcache *kv, int i) { kv->px_k = g_pslot[i].pk; kv->px_v = g_pslot[i].pv; }
++static void pslot_save(struct kvcache *kv, const int *p, int n) {
++    int i = pslot_victim();
++    struct pslot *s = &g_pslot[i];
++    pslot_use(kv, i);                                    // NULL on first use: save allocates this slot's buffers
++    kvcache_save_prefix(kv, n);
++    s->pk = kv->px_k; s->pv = kv->px_v;
++    if (!s->key && !(s->key = malloc(4096 * sizeof *s->key))) { fprintf(stderr, "reuse: out of memory\n"); exit(1); }
++    memcpy(s->key, p, (size_t)n * sizeof *p);
++    s->n = n; s->stamp = ++g_pclock;
++}
++
+ 
+ static int send_all(sock_t s, const char *buf, int n) {
+     while (n > 0) {
+@@ -343,6 +380,13 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+     if (md) model_prefill_reserve();   // size prefill buffers + ring for a whole image span
+     struct kvcache kv;
+     if (kvcache_init(&kv, &m, SERVE_SEQ) != 0) { if (md) media_free(md); model_free(&m); tokenizer_free(tk); return; }
++    if (g_reuse) {                                       // T04 check 1: the real ring size, not the paper's assumption
++        int lo = 0, hi = 0;
++        for (int L = 0; L < kv.n_layer; L++)
++            if (kv.k[L]) { if (!lo || kv.seq[L] < lo) lo = kv.seq[L]; if (kv.seq[L] > hi) hi = kv.seq[L]; }
++        fprintf(stderr, "reuse: kv rows per layer %d (ring) .. %d (global), sliding_window %d, slots %d, turn checkpoints %d\n",
++                lo, hi, m.cfg.sliding_window, g_slots, g_turn_ckpt);
++    }
+     int eot = tokenizer_token_id(tk, "<turn|>");
+     int eos = tokenizer_eos(tk);
+     // -think N: reliably bound the reasoning channel WITHOUT relying on the model
+@@ -362,8 +406,7 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+     int ch_close = tokenizer_token_id(tk, "<channel|>");
+     int turn_open = tokenizer_token_id(tk, "<|turn>");   // -reuse snapshots end at a turn boundary
+     static int hist[SERVE_SEQ];                           // -ngram: this turn's prompt + reply so far
+-    static int snap[4096];                                // -reuse: the tokens the snapshot holds
+-    int hn = 0, snap_n = 0;
++    int hn = 0;
+     if (g_ngram) fprintf(stderr, "ngram: prompt-lookup drafts armed, block N=%d\n", g_mtp_n);
+     if (g_reuse) fprintf(stderr, "reuse: shared-prefix kv snapshots armed\n");
+ 
+@@ -618,24 +661,33 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+             }
+             int reused = 0;
+             if (g_reuse && !pend && pos == 0) {          // -raw, first turn: promptv[i] sits at position i
+-                int l = lcp(promptv, n - 1, snap, snap_n);
+-                if (snap_n && l == snap_n) {             // the snapshot is a prefix of this prompt
++                int q = n - 1;                           // this prompt's final user turn
++                for (int k = 0; q > 0; q--)              // (the 2nd <|turn> from the end; the last opens the model's)
++                    if (promptv[q] == turn_open && ++k == 2) break;
++                int hit = pslot_find(promptv, n - 1);
++                if (hit >= 0) {                          // a snapshot is a prefix of this prompt
++                    int hn_ = g_pslot[hit].n;
+                     double rs = now_sec();
+-                    kvcache_restore_prefix(&kv, snap_n);
+-                    if (g_df) fprintf(g_df, "{\"k\":\"restore_enqueue\",\"n\":%d,\"s\":%.6f}\n", snap_n, now_sec() - rs);   // async copy: enqueue time only
+-                    pos = reused = snap_n;
+-                } else {                                 // miss: snapshot up to this prompt's final user turn
+-                    int q = n - 1;                       // (the 2nd <|turn> from the end; the last opens the model's)
+-                    for (int k = 0; q > 0; q--)
+-                        if (promptv[q] == turn_open && ++k == 2) break;
+-                    if (q >= 64) {                       // below that a copy is not worth its bytes
+-                        model_prefill_mixed(&m, &kv, NULL, promptv, q, 0);
++                    pslot_use(&kv, hit);
++                    kvcache_restore_prefix(&kv, hn_);
++                    if (g_df) fprintf(g_df, "{\"k\":\"restore_enqueue\",\"n\":%d,\"slot\":%d,\"s\":%.6f}\n", hn_, hit, now_sec() - rs);   // async copy: enqueue time only
++                    g_pslot[hit].stamp = ++g_pclock;
++                    pos = reused = hn_;
++                }
++                // miss, or (multi-slot/checkpoint modes only) a hit shorter than q:
++                // prefill forward, saving at up to C earlier turn boundaries and at q
++                if ((hit < 0 || ((g_slots > 1 || g_turn_ckpt) && pos < q)) && q >= 64) {
++                    int left = g_turn_ckpt;
++                    for (int b = pos + 1; b <= q; b++) {
++                        int at_q = b == q;
++                        if (!at_q && !(left > 0 && b >= 64 && promptv[b] == turn_open)) continue;
++                        model_prefill_mixed(&m, &kv, NULL, promptv + pos, b - pos, pos);
++                        total += b - pos;
++                        pos = b;
+                         double ss = now_sec();
+-                        kvcache_save_prefix(&kv, q);
+-                        if (g_df) fprintf(g_df, "{\"k\":\"save\",\"n\":%d,\"s\":%.6f}\n", q, now_sec() - ss);
+-                        memcpy(snap, promptv, (size_t)q * sizeof *snap);
+-                        snap_n = pos = q;
+-                        total += q;
++                        pslot_save(&kv, promptv, b);
++                        if (g_df) fprintf(g_df, "{\"k\":\"save\",\"n\":%d,\"s\":%.6f}\n", b, now_sec() - ss);
++                        if (!at_q) left--;
+                     }
+                 }
+                 skip = pos;                              // the prefill below starts where the cache ends
+@@ -1013,6 +1065,8 @@ int main(int argc, char **argv) {
+         else if (!strcmp(argv[i], "-raw")) g_raw = 1;
+         else if (!strcmp(argv[i], "-ngram")) g_ngram = 1;
+         else if (!strcmp(argv[i], "-reuse")) g_reuse = 1;
++        else if (!strcmp(argv[i], "-reuse-slots") && i + 1 < argc) g_slots = atoi(argv[++i]);
++        else if (!strcmp(argv[i], "-reuse-turns") && i + 1 < argc) g_turn_ckpt = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "-dump") && i + 1 < argc) g_dump_dir = argv[++i];
+         else if (!strcmp(argv[i], "-top2")) g_top2 = 1;
+         else if (!strcmp(argv[i], "-block") && i + 1 < argc) {   // the LG_MTP_N knob, on the command line
+@@ -1031,6 +1085,10 @@ int main(int argc, char **argv) {
+         fprintf(stderr, "-top2 needs -dump and greedy decoding (no -temp)\n");
+         return 1;
+     }
++    if (g_slots < 1 || g_slots > REUSE_SLOTS_MAX || g_turn_ckpt < 0 || ((g_slots > 1 || g_turn_ckpt) && !g_reuse)) {
++        fprintf(stderr, "-reuse-slots 1..%d and -reuse-turns >= 0 need -reuse\n", REUSE_SLOTS_MAX);
++        return 1;
++    }
+     if (g_reuse && (!g_raw || syspath)) {                // the snapshot is -sys's buffer, keyed on raw prompts
+         fprintf(stderr, "-reuse needs -raw and no -sys\n");
+         return 1;
+@@ -1040,6 +1098,7 @@ int main(int argc, char **argv) {
+                "          [-end-on-question] [-raw] [-think N] [-temp T [-topk K] [-topp P] [-seed N]] [-p \"prompt\" | -s <socket>]\n"
+                "          [-ngram] [-reuse] [-block N]   (agentic-edge: prompt-lookup drafts, prefix KV reuse, verify width)\n"
+                "          [-dump DIR [-top2]]            (agentic-edge T65: per-request token/timing dump, top-2 logits)\n"
++               "          [-reuse-slots K] [-reuse-turns C] (agentic-edge T04: K prefix snapshots, C turn checkpoints)\n"
+                "          (-think: reasoning-channel token budget; 0 = none, N = up to N, omitted = unlimited)\n"
+                "       %s -c <socket>\n", argv[0], argv[0]);
+         return 1;

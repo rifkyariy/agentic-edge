@@ -23,3 +23,5 @@ dashboard/node_modules/
 dashboard/.next/
 findings/export/*.json
 !findings/export/experiment-full.json.gz
+# private: the T-SUSC draft and its revision notes are not published
+paper/T-SUSC/

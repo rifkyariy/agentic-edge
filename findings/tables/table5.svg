@@ -73,5 +73,5 @@
 <text class="cell" x="636.1" y="334.0" text-anchor="end">300/300</text>
 <text class="note" x="20" y="368.5">The first row of each model is little-gemma (S3); CoPR with every switch off reproduces it byte for byte. Bold: best</text>
 <text class="note" x="20" y="385.0">per column within a model. The prefix-reuse rows ran on 2026-10-07/08 with the Jetson's clocks pinned (+5–9%</text>
-<text class="note" x="20" y="401.5">energy).</text>
+<text class="note" x="20" y="401.5">energy): the paper reports no energy for them.</text>
 </svg>

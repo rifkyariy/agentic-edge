@@ -76,6 +76,6 @@
 <text class="cell" x="703.3" y="232.0" text-anchor="end">5.01</text>
 <text class="cell" x="727.3" y="232.0">2026-10-07</text>
 <text class="note" x="20" y="266.5">Exact: replies identical to the same engine without drafting. Bold: best per column; accuracy not bolded (all tied). Rows of the same date share the</text>
-<text class="note" x="20" y="283.0">board's idle floor. ✝ This run never drafted (no draft-acceptance line in any of its 100 requests): it is a plain llama.cpp rerun. The paper prints</text>
-<text class="note" x="20" y="299.5">0.225 and 0.370 for the width-4 'above idle' and CoPR 'J/tok' cells; the data gives 0.224 and 0.369 (the paper rounded twice).</text>
+<text class="note" x="20" y="283.0">board's idle floor. ✝ This run never drafted (no draft-acceptance line in any of its 100 requests): it is a plain llama.cpp rerun. The n-gram rows and</text>
+<text class="note" x="20" y="299.5">the repeat ran with pinned clocks: the paper reports no energy for them, kept here as measured.</text>
 </svg>

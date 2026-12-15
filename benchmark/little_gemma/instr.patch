@@ -1,0 +1,177 @@
+diff --git a/src/run.c b/src/run.c
+index 698689f..4a62651 100644
+--- a/src/run.c
++++ b/src/run.c
+@@ -175,6 +175,34 @@ static int g_raw = 0;
+ // block 3, drafting on ~45% of steps.
+ static int g_ngram = 0;
+ 
++// agentic-edge -dump DIR [-top2] (T65): one DIR/req-<n>.jsonl per request with
++// every emitted token id, how it was produced (p prefill head, d plain decode,
++// a accepted draft, v the verify's own token), the epoch time it was sent, the
++// reuse save/restore times and, with -top2, the top-2 logits of every forward
++// row (plain steps and all verify rows). Off by default; nothing below runs
++// unless -dump is given, and -top2 reads logits through the existing
++// model_pick host-copy path (no kernel change) with argmax tie-breaking
++// identical to argmax_kernel (strict >, lowest index wins).
++static const char *g_dump_dir = NULL;
++static int g_top2 = 0, g_dreq = 0;
++static FILE *g_df = NULL;
++static void dump_tok(int id, char src) {
++    if (g_df) fprintf(g_df, "{\"k\":\"tok\",\"id\":%d,\"src\":\"%c\",\"t\":%.6f}\n", id, src, now_sec());
++}
++static void dump_mark(const char *k, int pos, int n) {
++    if (g_df) fprintf(g_df, "{\"k\":\"%s\",\"pos\":%d,\"n\":%d}\n", k, pos, n);
++}
++static int pick_top2(const float *x, int n) {
++    int b = 0, s2 = 0;
++    float bv = -1e30f, sv = -1e30f;
++    for (int i = 0; i < n; i++) {
++        if (x[i] > bv) { s2 = b; sv = bv; b = i; bv = x[i]; }
++        else if (x[i] > sv) { s2 = i; sv = x[i]; }
++    }
++    if (g_df) fprintf(g_df, "{\"k\":\"logit\",\"i1\":%d,\"l1\":%.9g,\"i2\":%d,\"l2\":%.9g}\n", b, bv, s2, sv);
++    return b;
++}
++
+ // Fill d[0..k) with the tokens that followed the most recent earlier match of
+ // h's last 3 (else 2) tokens; returns how many (0 = no match).
+ // ponytail: backward linear scan, O(context) per step (~8k compares against a
+@@ -582,11 +610,19 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                 fprintf(stderr, "context full (%d prompt tokens)\n", n);
+                 break;
+             }
++            if (g_dump_dir) {
++                char dp[1024];
++                snprintf(dp, sizeof dp, "%s/req-%d.jsonl", g_dump_dir, ++g_dreq);
++                if (!(g_df = fopen(dp, "w"))) fprintf(stderr, "-dump: cannot write %s\n", dp);
++                if (g_df) fprintf(g_df, "{\"k\":\"req\",\"t\":%.6f,\"prompt_n\":%d}\n", t0, n);
++            }
+             int reused = 0;
+             if (g_reuse && !pend && pos == 0) {          // -raw, first turn: promptv[i] sits at position i
+                 int l = lcp(promptv, n - 1, snap, snap_n);
+                 if (snap_n && l == snap_n) {             // the snapshot is a prefix of this prompt
++                    double rs = now_sec();
+                     kvcache_restore_prefix(&kv, snap_n);
++                    if (g_df) fprintf(g_df, "{\"k\":\"restore_enqueue\",\"n\":%d,\"s\":%.6f}\n", snap_n, now_sec() - rs);   // async copy: enqueue time only
+                     pos = reused = snap_n;
+                 } else {                                 // miss: snapshot up to this prompt's final user turn
+                     int q = n - 1;                       // (the 2nd <|turn> from the end; the last opens the model's)
+@@ -594,7 +630,9 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                         if (promptv[q] == turn_open && ++k == 2) break;
+                     if (q >= 64) {                       // below that a copy is not worth its bytes
+                         model_prefill_mixed(&m, &kv, NULL, promptv, q, 0);
++                        double ss = now_sec();
+                         kvcache_save_prefix(&kv, q);
++                        if (g_df) fprintf(g_df, "{\"k\":\"save\",\"n\":%d,\"s\":%.6f}\n", q, now_sec() - ss);
+                         memcpy(snap, promptv, (size_t)q * sizeof *snap);
+                         snap_n = pos = q;
+                         total += q;
+@@ -614,7 +652,9 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                 pos += n - 1 - skip; total += n - 1 - skip;
+             }
+             total += 1;                                  // + the head forward below
++            dump_mark("step", pos, 1);
+             best = model_forward_next(&m, &kv, promptv[n - 1], pos++);
++            char src = 'p';                              // -dump: how `best` was produced
+             double t1 = now_sec();                       // prefill done (incl. the first pick)
+             tp += t1 - t0;
+             memcpy(hist, promptv, (size_t)n * sizeof *hist);   // n < 4096: room for the reply behind it
+@@ -636,6 +676,7 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                     break;
+                 }
+                 if (sig || send_piece(c, tokenizer_token_text(tk, best)) != 0) { fail = 1; break; }
++                dump_tok(best, src);
+                 g++;
+                 if (hn < SERVE_SEQ) hist[hn++] = best;
+                 if (best == ch_open) saw_think = 1;       // this model uses the channel: seed is safe from next turn
+@@ -649,6 +690,7 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                                                         tokenizer_is_special(tk, best))) {
+                     // This outer-loop token was emitted but not yet cached.
+                     // Keep the question in history before the next user turn.
++                    dump_mark("step", pos, 1);
+                     model_forward_next(&m, &kv, best, pos++);
+                     send_piece(c, "<turn|>");
+                     fprintf(stderr, "turn ended after question\n");
+@@ -666,7 +708,9 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                 if (g_ngram && !in_think && pos + g_mtp_n - 1 < SERVE_SEQ)
+                     nd = ngram_draft(hist, hn, toks + 1, g_mtp_n - 1);
+                 if ((!t && !nd) || in_think || pos + g_mtp_n - 1 >= SERVE_SEQ) {
++                    dump_mark("step", pos, 1);
+                     best = model_forward_next(&m, &kv, best, pos++);
++                    src = 'd';
+                     if (in_think && think_n >= think && best != ch_close) best = ch_close;   // budget spent: end the thought
+                     continue;
+                 }
+@@ -679,6 +723,7 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                     double s1 = now_sec();
+                     toks[0] = best;
+                     for (int j = nd + 1; j < g_mtp_n; j++) toks[j] = toks[j - 1];   // pad; the verify rejects it
++                    dump_mark("verify", pos, g_mtp_n);
+                     adv = model_forward_spec(&m, &kv, toks, pos, out);
+                     ng_time += now_sec() - s1;
+                     ng_rounds++;
+@@ -701,6 +746,7 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                         brk = 1; break;
+                     }
+                     if (es || send_piece(c, tokenizer_token_text(tk, toks[e])) != 0) { fail = 1; brk = 1; break; }
++                    dump_tok(toks[e], 'a');
+                     g++;
+                     if (hn < SERVE_SEQ) hist[hn++] = toks[e];
+                     if (toks[e] == eot || toks[e] == eos || pos + 1 >= SERVE_SEQ) { brk = 1; break; }
+@@ -721,6 +767,7 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                 if (brk) break;
+                 pos = block_pos + adv;
+                 best = out[adv - 1];
++                src = 'v';
+             }
+             double dt = now_sec() - t1;
+             fprintf(stderr, "\nturn: %d in %.2fs (%.1f tok/s), %d out %.2fs (%.1f tok/s), ttft %.2fs\n",
+@@ -728,6 +775,11 @@ static void serve(const struct gguf_context *ctx, const char *path, const char *
+                     g, dt, g / (dt > 0 ? dt : 1e-9),
+                     t1 - t0);
+             if (barged) fprintf(stderr, "turn barged at %d tokens\n", g);
++            if (g_df) {
++                fprintf(g_df, "{\"k\":\"end\",\"t\":%.6f,\"out\":%d}\n", now_sec(), g);
++                fclose(g_df);
++                g_df = NULL;
++            }
+             if (reused) fprintf(stderr, "reuse:  %d prompt tokens from the snapshot\n", reused);
+             if (ng_rounds)
+                 fprintf(stderr, "ngram:  %d rounds, +%d tokens (%.2f per round), verify %.2fs (%.1fms ea)\n",
+@@ -961,6 +1013,8 @@ int main(int argc, char **argv) {
+         else if (!strcmp(argv[i], "-raw")) g_raw = 1;
+         else if (!strcmp(argv[i], "-ngram")) g_ngram = 1;
+         else if (!strcmp(argv[i], "-reuse")) g_reuse = 1;
++        else if (!strcmp(argv[i], "-dump") && i + 1 < argc) g_dump_dir = argv[++i];
++        else if (!strcmp(argv[i], "-top2")) g_top2 = 1;
+         else if (!strcmp(argv[i], "-block") && i + 1 < argc) {   // the LG_MTP_N knob, on the command line
+             int v = atoi(argv[++i]);                              // so the run's fingerprint records it
+             if (v >= 2 && v <= LG_MTP_N_MAX) g_mtp_n = v;
+@@ -973,6 +1027,10 @@ int main(int argc, char **argv) {
+         else if (!strcmp(argv[i], "-seed") && i + 1 < argc) seed = strtoull(argv[++i], NULL, 10);
+     }
+     if (cpath) { client(cpath); return 0; }              // client mode needs no model
++    if (g_top2 && (!g_dump_dir || temp > 0.0f)) {
++        fprintf(stderr, "-top2 needs -dump and greedy decoding (no -temp)\n");
++        return 1;
++    }
+     if (g_reuse && (!g_raw || syspath)) {                // the snapshot is -sys's buffer, keyed on raw prompts
+         fprintf(stderr, "-reuse needs -raw and no -sys\n");
+         return 1;
+@@ -981,6 +1039,7 @@ int main(int argc, char **argv) {
+         printf("Usage: %s -m <model.gguf> [-mm <mmproj.gguf>] [-mtp <assistant.gguf>] [-sys <skills.txt>]\n"
+                "          [-end-on-question] [-raw] [-think N] [-temp T [-topk K] [-topp P] [-seed N]] [-p \"prompt\" | -s <socket>]\n"
+                "          [-ngram] [-reuse] [-block N]   (agentic-edge: prompt-lookup drafts, prefix KV reuse, verify width)\n"
++               "          [-dump DIR [-top2]]            (agentic-edge T65: per-request token/timing dump, top-2 logits)\n"
+                "          (-think: reasoning-channel token budget; 0 = none, N = up to N, omitted = unlimited)\n"
+                "       %s -c <socket>\n", argv[0], argv[0]);
+         return 1;
+@@ -1001,6 +1060,7 @@ int main(int argc, char **argv) {
+         fprintf(stderr, "sampling: temp %.2f, top-k %d, top-p %.2f, seed %llu\n",
+                 g_smp.temp, g_smp.topk, g_smp.topp, (unsigned long long)seed);
+     }
++    if (g_top2) model_pick = pick_top2;                  // -dump -top2: greedy, logits read on the host
+ 
+     gguf_dump(ctx);
+ 

@@ -17,6 +17,7 @@ run_measured.sh (queue kind raw) for telemetry. stdlib only.
 import argparse
 import json
 import os
+import random
 import signal
 import subprocess
 import sys
@@ -28,13 +29,22 @@ R = os.path.expanduser("~/research")
 MODELS = {"e2b": "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", "e4b": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf"}
 BIN = {"llama": os.path.expanduser("~/build/llama.cpp/build/bin/llama-server"),
        "lg": os.path.expanduser("~/build/little-gemma/build/run-cuda-i8"),
-       "ae": os.path.expanduser("~/build/little-gemma-ae/build/run-cuda-i8")}
+       # BENCH_AE_BIN: run the ae arm on another build (T04 test uses the reuse tree)
+       "ae": os.environ.get("BENCH_AE_BIN") or os.path.expanduser("~/build/little-gemma-ae/build/run-cuda-i8")}
 
 
 def post(port, body):
     req = urllib.request.Request("http://127.0.0.1:%d/v1/chat/completions" % port,
                                  json.dumps(body).encode(), {"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=3600))
+
+
+def order(n, seed):
+    """Indices 0..n-1, in file order or shuffled reproducibly by seed."""
+    idx = list(range(n))
+    if seed is not None:
+        random.Random(seed).shuffle(idx)
+    return idx
 
 
 def main():
@@ -45,6 +55,9 @@ def main():
     ap.add_argument("--prompts", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--port", type=int, default=8091)
+    ap.add_argument("--shuffle-seed", type=int, default=None,
+                    help="T65/T32: send prompts in a seeded random order (doc_id keeps the file index)")
+    ap.add_argument("--latency", action="store_true", help="T65: shim writes latency.jsonl (lg/ae only)")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=False)
@@ -56,6 +69,8 @@ def main():
         cmd = [sys.executable, os.path.join(HERE, "lg_openai_shim.py"), "--engine", BIN[args.engine],
                "-m", model, "--thinking", "off", "--think", "-1", "--port", str(args.port),
                "--sock", "/tmp/bench-prompts.sock", "--engine-flags=" + args.flags]
+        if args.latency:
+            cmd.append("--latency-log=" + os.path.join(os.path.abspath(args.out), "latency.jsonl"))
     log = open(os.path.join(args.out, "engine.log"), "w")
     proc = subprocess.Popen(cmd, stdout=log, stderr=log)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # a cancelled job still stops its engine
@@ -72,7 +87,8 @@ def main():
         name = os.path.splitext(os.path.basename(args.prompts))[0].replace("prompts_", "")
         with open(os.path.join(args.out, "samples_%s.jsonl" % name), "w") as sf, \
                 open(os.path.join(args.out, "requests.jsonl"), "w") as rf:
-            for i, r in enumerate(rows):
+            for i in order(len(rows), args.shuffle_seed):
+                r = rows[i]
                 t0 = time.time()
                 out = post(args.port, {"model": "bench", "messages": r["messages"], "temperature": 0,
                                        "max_tokens": r["max_tokens"], "stop": r["stop"], "seed": 1234})

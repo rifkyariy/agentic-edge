@@ -153,8 +153,8 @@ def t4():
                caption="Exact: replies identical to the same engine without drafting. Bold: best per column; "
                        "accuracy not bolded (all tied). Rows of the same date share the board's idle floor. "
                        "✝ This run never drafted (no draft-acceptance line in any of its 100 requests): it is a "
-                       "plain llama.cpp rerun. The paper prints 0.225 and 0.370 for the width-4 'above idle' and "
-                       "CoPR 'J/tok' cells; the data gives 0.224 and 0.369 (the paper rounded twice).")
+                       "plain llama.cpp rerun. The n-gram rows and the repeat ran with pinned clocks: the paper "
+                       "reports no energy for them, kept here as measured.")
 
 
 def t5():
@@ -177,7 +177,7 @@ def t5():
                rows, shade_rows=shade, bold=bold,
                caption="The first row of each model is little-gemma (S3); CoPR with every switch off reproduces it "
                        "byte for byte. Bold: best per column within a model. The prefix-reuse rows ran on "
-                       "2026-10-07/08 with the Jetson's clocks pinned (+5–9% energy).")
+                       "2026-10-07/08 with the Jetson's clocks pinned (+5–9% energy): the paper reports no energy for them.")
 
 
 def t6():
@@ -230,7 +230,7 @@ def t8():
         gen = sum(d["device"]["gen_tokens"] for d in runs)
         rows.append(["iPhone 15 Pro", "MLXᵈ", f(100 * sum(bool(q.get("ok")) for q in qs) / len(qs), 1),
                      "%sᵉ" % f(1000 * gt / gms, 2), "%sᵇ" % f(e / gen, 3)])
-    return Tab("table8", "Table VIII — Same checkpoint and 300 questions on other edge devices", ["Device", "Engine", "Acc. (%)", "tok/s", "J/tok"], rows,
+    return Tab("sec8_devices", "Sec. VIII — Same checkpoint and 300 questions on other edge devices", ["Device", "Engine", "Acc. (%)", "tok/s", "J/tok"], rows,
                shade_rows=shade,
                caption="Deployment context, not an engine comparison. ᵃ Pi rates pooled over the two subsets with request logs (n=200). ᵇ Whole-phone battery "
                        "estimate (battery % × capacity, 1% steps, screen on), not board DC: not comparable. "
@@ -482,7 +482,7 @@ def build():
         "4 · every Jetson run — 5 · Pi and iPhone runs — 6 · tinyGSM8k — 7 · own suite — 8 · data vs manuscript\n",
         "## 1. The manuscript's tables, from the data\n",
         "Rebuilt from `findings/runs/jetson/` by the functions `paper_tables.py` checks against the paper "
-        "(203 values match), in the paper's layout. Table VII (the replay) follows once its token cache is filled.\n",
+        "(175 values match), in the paper's layout, keeping energy the paper omits for pinned-clock runs. Table VII (the replay) follows once its token cache is filled.\n",
         section(T["paper"]),
         "## 2. Which engines give the same replies\n", section(T["identity"]),
         "## 3. Accuracy\n", section(T["accuracy"]),
