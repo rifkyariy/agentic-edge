@@ -165,7 +165,9 @@ export default function RevisionPage() {
             note={`started ${s.chain.step_started} · planned ${s.chain.step_hours} h · estimate, held below 100% until it ends`} />}
           {s.run && <Bar icon={Activity} label={`Run now: ${s.run.run}`} pct={s.run.pct}
             note={`${s.run.done}/${s.run.total} questions · ${s.run.elapsed} elapsed · about ${s.run.eta} left · lm-eval's own count`} />}
-          {!s.chain && !s.run && <p className="setup-hint">No progress data from the board yet (its status script may be older than this page).</p>}
+          {s.replay && <Bar icon={Activity} label={`Replay now: ${s.replay.what}`} pct={s.replay.pct ?? 0}
+            note={`${s.replay.done}${s.replay.total ? `/${s.replay.total}` : ""} replies checked in this leg · ${s.replay.same} identical · ${s.replay.diff} different`} />}
+          {!s.chain && !s.run && !s.replay && <p className="setup-hint">No progress data from the board yet (its status script may be older than this page).</p>}
         </section>
 
         <section className="card">
