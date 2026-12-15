@@ -128,6 +128,98 @@ function Step({ x, i }) {
   );
 }
 
+// One finished run, named for a reader: engine, switches, subset.
+function runName(label) {
+  const subset = (label.match(/-(h\d|s\d)\b/) || [])[1];
+  let name = label;
+  let m;
+  if ((m = label.match(/^copr-.*-w(\d+)/))) name = `CoPR, width ${m[1]}`;
+  else if (label.startsWith("reuse-")) name = "little-gemma + prefix reuse only";
+  else if (label.startsWith("top2-base")) name = "little-gemma, all switches off (top-2 dump)";
+  else if (label.startsWith("top2-full")) name = "CoPR (top-2 dump)";
+  else if ((m = label.match(/^llama-ngram-.*-(n\d+m\d+)/))) name = `llama.cpp n-gram ${m[1]}`;
+  else if (label.startsWith("llama-")) name = "llama.cpp";
+  return { name, subset };
+}
+
+function MiniBar({ value, max, color, best, text }) {
+  const w = value == null || !max ? 0 : Math.max(4, (100 * value) / max);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 150 }}>
+      <div style={{ flex: 1, height: 8, borderRadius: 4, background: "var(--panel-2)", overflow: "hidden" }}>
+        <div style={{ width: `${w}%`, height: "100%", borderRadius: 4, background: color, opacity: best ? 1 : 0.55 }} />
+      </div>
+      <span style={{ width: 44, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: best ? 600 : 400 }}>{text}</span>
+    </div>
+  );
+}
+
+function Results({ folders }) {
+  const rows = folders.flatMap(f => (f.results || []).map(r => ({ ...r, step: f.dir.split("/").pop().replace(/-\d{8}-\d{6}$/, "") })));
+  if (!rows.length) return null;
+  const models = ["e2b", "e4b"].map(m => [m, rows.filter(r => r.label.includes(`-${m}-`))]).filter(([, rs]) => rs.length);
+  const cell = { padding: "8px 10px", borderTop: "1px solid var(--line)", verticalAlign: "middle" };
+  const head = { ...cell, borderTop: "none", color: "var(--ink-3)", fontWeight: 500, fontSize: 12, textAlign: "left" };
+  return (
+    <Fold icon={Activity} title={`Results summary (${rows.length} finished run${rows.length === 1 ? "" : "s"})`} open>
+      <div style={{ display: "grid", gap: 16 }}>
+        {models.map(([m, rs]) => {
+          // little-gemma and CoPR must agree exactly (same bytes); llama.cpp is another engine and may differ
+          const lg = rs.filter(r => !r.label.startsWith("llama-")), ll = rs.filter(r => r.label.startsWith("llama-"));
+          const accs = [...new Set(lg.map(r => r.acc).filter(a => a != null))];
+          const llAcc = [...new Set(ll.map(r => r.acc).filter(a => a != null))];
+          const maxT = Math.max(...rs.map(r => r.tok_s || 0)), maxJ = Math.max(...rs.map(r => r.j_tok || 0));
+          const bestJ = Math.min(...rs.map(r => r.j_tok ?? Infinity));
+          return (
+            <section key={m} style={{ border: "1px solid var(--line)", borderRadius: 10, background: "var(--panel)", overflow: "hidden" }}>
+              <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 12px", background: "var(--panel-2)" }}>
+                <strong style={{ fontSize: 15 }}>Gemma 4 {m.toUpperCase()}</strong>
+                <span style={muted}>{rs.length} run{rs.length === 1 ? "" : "s"}</span>
+                {accs.length === 1
+                  ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ok)" }}>
+                      <Icon as={CircleCheck} color="var(--ok)" size={14} />little-gemma &amp; CoPR: {accs[0]} % on every run</span>
+                  : <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--warn)" }}>
+                      <Icon as={CircleX} color="var(--warn)" size={14} />little-gemma / CoPR accuracy differs: {accs.join(" / ")} % (check subsets)</span>}
+                {llAcc.length > 0 && <span style={muted}>llama.cpp: {llAcc.join(" / ")} % (other engine)</span>}
+              </header>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead><tr>
+                    <th style={head}>Configuration</th><th style={head}>Decode speed (tok/s)</th>
+                    <th style={head}>Energy per token (J) · lower is better</th>
+                    <th style={{ ...head, textAlign: "right" }}>Power</th><th style={{ ...head, textAlign: "right" }}>Energy</th>
+                    <th style={{ ...head, textAlign: "right" }}>Time</th>
+                  </tr></thead>
+                  <tbody>{[...rs].sort((a, b) => (b.tok_s || 0) - (a.tok_s || 0)).map(r => {
+                    const { name, subset } = runName(r.label);
+                    return (
+                      <tr key={r.step + r.label}>
+                        <td style={{ ...cell, minWidth: 280 }} title={r.label}>
+                          <div style={{ fontWeight: 500 }}>{name}</div>
+                          <div style={{ ...muted, marginTop: 2 }}>
+                            step {r.step}{subset ? ` · subset ${subset}` : ""}{r.n ? ` · ${r.n} questions` : ""}{r.acc != null ? ` · ${r.acc} % correct` : ""}
+                          </div>
+                        </td>
+                        <td style={cell}><MiniBar value={r.tok_s} max={maxT} color="var(--better)" best={r.tok_s === maxT} text={r.tok_s != null ? r.tok_s.toFixed(2) : "–"} /></td>
+                        <td style={cell}><MiniBar value={r.j_tok} max={maxJ} color="var(--power)" best={r.j_tok === bestJ} text={r.j_tok != null ? r.j_tok.toFixed(2) : "–"} /></td>
+                        <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}>{r.w != null ? `${r.w} W` : "–"}</td>
+                        <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}>{r.wh != null ? `${r.wh} Wh` : "–"}</td>
+                        <td style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}>{r.min != null ? `${r.min} min` : "–"}</td>
+                      </tr>);
+                  })}</tbody>
+                </table>
+              </div>
+            </section>);
+        })}
+        <div style={muted}>
+          Sorted fastest first; the strongest bar marks the best value in each model. Power is the mean during generation and energy
+          the whole run, both module power (INA3221 VDD_IN), not wall power. Every run is listed, failed ones too in the folders below.
+        </div>
+      </div>
+    </Fold>
+  );
+}
+
 export default function RevisionPage() {
   const [d, setD] = useState(null);
   const tick = useCallback(async () => {
@@ -185,30 +277,7 @@ export default function RevisionPage() {
           <LiveLog lines={s.log} updated={updated} />
         </Fold>
 
-        {(() => {
-          const rows = s.folders.flatMap(f => (f.results || []).map(r => ({ ...r, step: f.dir.split("/").pop() })));
-          const n = v => v == null ? "–" : v;
-          return rows.length > 0 && <Fold icon={Activity} title={`Results summary (${rows.length} finished run${rows.length === 1 ? "" : "s"})`} open>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead><tr style={{ textAlign: "right", color: "var(--ink-3)" }}>
-                  {["Step", "Run", "Accuracy %", "Questions", "Decode tok/s", "J / token", "Gen. power W", "Energy Wh", "Minutes"].map((h, i) =>
-                    <th key={h} style={{ padding: "6px 8px", textAlign: i < 2 ? "left" : "right", fontWeight: 500 }}>{h}</th>)}
-                </tr></thead>
-                <tbody>{rows.map((r, i) => (
-                  <tr key={i} style={{ borderTop: "1px solid var(--line)", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                    <td style={{ padding: "6px 8px", textAlign: "left" }}><code>{r.step}</code></td>
-                    <td style={{ padding: "6px 8px", textAlign: "left" }}><code>{r.label}</code></td>
-                    <td style={{ padding: "6px 8px" }}>{n(r.acc)}</td><td style={{ padding: "6px 8px" }}>{n(r.n)}</td>
-                    <td style={{ padding: "6px 8px" }}>{n(r.tok_s)}</td><td style={{ padding: "6px 8px" }}>{n(r.j_tok)}</td>
-                    <td style={{ padding: "6px 8px" }}>{n(r.w)}</td><td style={{ padding: "6px 8px" }}>{n(r.wh)}</td>
-                    <td style={{ padding: "6px 8px" }}>{n(r.min)}</td>
-                  </tr>))}</tbody>
-              </table>
-            </div>
-            <div style={{ ...muted, marginTop: 6 }}>Module power (INA3221 VDD_IN), not wall power. Accuracy is MMLU-Pro exact match on the run's subset; each row is one run, failed ones included in the folders below.</div>
-          </Fold>;
-        })()}
+        <Results folders={s.folders} />
 
         <Fold icon={FolderOpen} title={`Results by step folder (${s.folders.length})`}>
           {s.folders.map((f, k) => (
