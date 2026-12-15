@@ -14,6 +14,16 @@ import json
 import os
 import re
 import subprocess
+import time
+from datetime import datetime
+
+from probe_status import _TQDM   # lm-eval's progress bar, parsed the same way the Monitor does
+
+# Planned hours per chain step (QUEUE.md), for the chain's estimated progress only.
+HOURS = {"07-wait": 1.5, "t65-dump-legs": 0.7, "t04-reuse-identity": 3.5, "09-heldout-width": 3,
+         "05-ngram-sweep": 3, "05-ngram-full": 7, "11-sampled": 1, "06-draft-sweep": 2,
+         "06-draft-full": 6, "23-pareto": 10, "14-full-matrix": 44, "15-repeats": 24,
+         "16-shuffled": 6.5, "21-sustained": 7, "20-bfcl-fast-power": 0.5, "19-ifeval-live": 2}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REV = os.path.expanduser("~/research/revision")
@@ -29,6 +39,31 @@ def tail(path, n):
 
 def alive(pattern):
     return subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0
+
+
+def run_progress():
+    """The lm-eval run working now under ~/research/revision: questions done and
+    lm-eval's own time estimate. None when no run has written in 10 minutes."""
+    logs = [p for p in glob.glob(os.path.join(REV, "**", "lm_eval.log"), recursive=True)
+            if time.time() - os.path.getmtime(p) < 600]
+    if not logs:
+        return None
+    path = max(logs, key=os.path.getmtime)
+    with open(path, errors="replace") as f:
+        f.seek(max(0, os.path.getsize(path) - 8000))
+        hits = _TQDM.findall(f.read().replace("\r", "\n"))
+    if not hits:
+        return None
+    pct, done, total, elapsed, eta, rate = hits[-1]
+    return {"run": os.path.relpath(os.path.dirname(path), REV), "pct": int(pct), "done": int(done),
+            "total": int(total), "elapsed": elapsed, "eta": eta}
+
+
+def ts(line):
+    try:
+        return datetime.strptime(line[:19], "%Y-%m-%dT%H:%M:%S").timestamp()
+    except ValueError:
+        return None
 
 
 def steps():
@@ -58,6 +93,23 @@ def status():
             st = "running" if name == current and chain_alive else "queued"
         out.append({"name": name, "gate": bool(gate), "state": st})
     stopped = next((l for l in reversed(lines) if "STOP:" in l), None)
+    # Chain progress: finished steps count their planned hours, the running one
+    # its elapsed share (capped at 95 % until it ends). An estimate, not a measurement.
+    total_h = sum(HOURS.get(x["name"], 1) for x in out)
+    done_h, cur_frac = 0.0, 0.0
+    start = next((ts(l) for l in reversed(lines) if current and l.endswith(" start " + current)), None)
+    for x in out:
+        h = HOURS.get(x["name"], 1)
+        if x["state"] in ("completed", "failed", "blocked"):
+            done_h += h
+        elif x["state"] == "running" and start:
+            cur_frac = min((time.time() - start) / 3600 / h, 0.95)
+            done_h += cur_frac * h
+    left_h = max(total_h - done_h, 0)
+    chain = {"pct": round(100 * done_h / total_h, 1) if total_h else 0, "hours_left": round(left_h, 1),
+             "finish": datetime.fromtimestamp(time.time() + left_h * 3600).strftime("%a %d %b %H:%M"),
+             "step_pct": round(100 * cur_frac), "step_hours": HOURS.get(current, None),
+             "step_started": datetime.fromtimestamp(start).strftime("%H:%M") if start else None}
     folders = []
     for d in sorted(glob.glob(os.path.join(REV, "*-2*/")), reverse=True):
         runs = []
@@ -73,6 +125,7 @@ def status():
     t07 = sorted(glob.glob(os.path.join(REV, "07-*.log")))
     return {
         "chain_alive": chain_alive, "current": current, "stopped": stopped,
+        "chain": chain, "run": run_progress(),
         "steps": out, "log": lines[-40:],
         "correctness_log": tail(t07[-1], 25) if t07 else [],
         "correctness_alive": alive("[0]7_correctness.sh"),

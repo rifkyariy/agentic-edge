@@ -6,6 +6,18 @@ import { usePoll } from "../lib/usePoll";
 
 // The unattended revision chain on the Jetson: which step runs, what it
 // printed, and what each finished step recorded. Polls every 15 s.
+function Bar({ label, pct, note }) {
+  return (
+    <div style={{ margin: "10px 0 14px" }}>
+      <p style={{ margin: "0 0 5px", fontWeight: 600 }}>{label} <span style={{ fontWeight: 400 }}>— {pct}%</span></p>
+      <div className="meter" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+        <div className="meter-fill" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+      </div>
+      <p className="setup-hint" style={{ margin: "5px 0 0" }}>{note}</p>
+    </div>
+  );
+}
+
 export default function RevisionPage() {
   const [d, setD] = useState(null);
   const tick = useCallback(async () => {
@@ -29,6 +41,15 @@ export default function RevisionPage() {
         <p className="setup-hint">{d.hint}</p></section>}
       {s && <>
         {s.stopped && <section className="card"><p className="setup-hint">{s.stopped}</p></section>}
+        <section className="card">
+          <h2>Progress</h2>
+          {s.run && <Bar label={`Now: ${s.run.run}`} pct={s.run.pct}
+            note={`${s.run.done}/${s.run.total} questions · ${s.run.elapsed} elapsed · about ${s.run.eta} left (lm-eval's count)`} />}
+          {s.current && s.chain.step_hours != null && <Bar label={`Step: ${s.current}`} pct={s.chain.step_pct}
+            note={`started ${s.chain.step_started} · planned ${s.chain.step_hours} h (estimate)`} />}
+          <Bar label="Whole chain" pct={s.chain.pct}
+            note={`about ${s.chain.hours_left} h left · finish around ${s.chain.finish} (estimate from planned hours per step)`} />
+        </section>
         <section className="card">
           <h2>Steps</h2>
           <table className="history-table"><thead><tr><th>Step</th><th>State</th><th /></tr></thead><tbody>
