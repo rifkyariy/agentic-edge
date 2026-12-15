@@ -1,21 +1,56 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Activity, ChevronRight, CircleCheck, CircleDashed, CircleX, Clock, FolderOpen,
+  Gauge, ListChecks, LoaderCircle, ShieldCheck, SkipForward, Terminal,
+} from "lucide-react";
 import PageHeader from "../components/PageHeader";
 import StatePill from "../components/StatePill";
 import { usePoll } from "../lib/usePoll";
 
 // The unattended revision chain on the Jetson (benchmark/revision_runs/run_all.sh):
-// what runs now and how far along it is first, then the step list, then the logs
-// and per-step results folded away. Polls every 15 s.
+// progress first, then the steps (each expandable: what it tests, its tasks,
+// the exact command), then the live logs and per-step results. Polls every 15 s.
 
+// What each step is for. The command itself comes from the board (run_all.sh),
+// so it cannot drift from what actually runs.
+const STEP_INFO = {
+  "07-wait": ["Waits for the correctness run (07) to finish: T65 identity with flags off, T04 with one snapshot slot, and top-2 logit dumps on the held-out set.", "T05–T08, T65, T04"],
+  "t65-dump-legs": ["Reruns the instrumented engine with -dump and with -dump -top2 on 14 questions. Every reply must match little-gemma byte for byte, and the dumps must be written.", "T65, T05, T06"],
+  "t04-reuse-identity": ["Multi-slot prefix reuse: one slot in lm-eval's order, then all 100 s1 questions in a shuffled order with 14 slots, then again with 4 turn checkpoints. Every reply must match.", "T04, T32"],
+  "09-heldout-width": ["Chooses the verify width on 56 held-out questions (h1) that are not in the evaluation set: widths none, 2, 3 and 4 on both models.", "T18"],
+  "05-ngram-sweep": ["llama.cpp's own n-gram drafting on h1 (E2B): its stock setting and n3m1–n3m4, to find its best configuration.", "T25"],
+  "05-ngram-full": ["llama.cpp's n-gram drafting (n3m3) on all 300 questions, both models, clocks not pinned, so the strongest competitor gets an energy number.", "T25, T19"],
+  "11-sampled": ["Sampled replies (temperature 0.7, fixed seed) from llama.cpp, E2B, subset s1, to replay drafting acceptance under sampling.", "T12"],
+  "06-draft-sweep": ["Gemma 4's trained MTP draft heads through little-gemma's -mtp, widths 2–4 on h1, both models.", "T26, T41"],
+  "06-draft-full": ["The draft heads at width 3 on all 300 questions, both models: the trained-drafter baseline, with its memory cost.", "T26, T41"],
+  "23-pareto": ["Energy against accuracy on s1: little-gemma and CoPR with the E2B Q8_0 file, and CoPR with the answer budget capped at 512 and 256 tokens.", "T73"],
+  "14-full-matrix": ["The clean matrix on frozen code, clocks not pinned, random order: llama.cpp, llama.cpp+n-gram, little-gemma, lookup only, reuse only, CoPR, CoPR with slots — 2 models × 3 subsets (42 runs).", "T14, T17, T19, T62"],
+  "15-repeats": ["Two more repeats of little-gemma and CoPR, both models, all subsets (24 runs), for confidence intervals.", "T14"],
+  "16-shuffled": ["Requests in a seeded random order: little-gemma, CoPR, and CoPR with 14 slots and turn checkpoints, E2B s1–s3.", "T32"],
+  "21-sustained": ["CoPR on E2B with the subsets cycled for 7 hours: thermal drift and throttling under sustained load.", "T23"],
+  "20-bfcl-fast-power": ["BFCL, 200 tool-call prompts × 3 engines, with the 50 Hz power sampler: energy per request on short requests.", "T22"],
+  "19-ifeval-live": ["IFEval live, 100 prompts × 3 engines, instead of replay only.", "T31"],
+};
+
+const STATE_ICON = {
+  completed: [CircleCheck, "var(--ok)"], failed: [CircleX, "var(--danger)"],
+  running: [LoaderCircle, "var(--cpu)"], blocked: [SkipForward, "var(--warn)"], queued: [CircleDashed, "var(--ink-3)"],
+};
 const muted = { color: "var(--ink-3)", fontSize: 12 };
-const row = { display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: "1px solid var(--line)" };
+const title = { display: "flex", alignItems: "center", gap: 8, margin: 0 };
 
-function Bar({ label, pct, note }) {
+function Icon({ as: I, color, size = 16, spin }) {
+  return <I size={size} color={color} aria-hidden="true" strokeWidth={2}
+            style={{ flex: "none", animation: spin ? "spin 1.2s linear infinite" : undefined }} />;
+}
+
+function Bar({ icon, label, pct, note }) {
   return (
     <div style={{ margin: "12px 0" }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 5 }}>
-        <span style={{ fontWeight: 600 }}>{label}</span><span style={{ fontWeight: 600 }}>{pct}%</span>
+        <span style={{ ...title, fontWeight: 600 }}><Icon as={icon} color="var(--ink-2)" size={15} />{label}</span>
+        <span style={{ fontWeight: 600 }}>{pct}%</span>
       </div>
       <div className="meter" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
         <div className="meter-fill" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
@@ -25,11 +60,70 @@ function Bar({ label, pct, note }) {
   );
 }
 
-function Fold({ title, open = false, children }) {
+// A log that keeps the newest line in view (unless you scroll up to read),
+// colours what matters, and says when it last changed.
+const TONE = [
+  [/byte-identical|^PASS|^same\s|rc=0\b| done\b/, "var(--ok)"],
+  [/DIFF|^FAIL|FAIL:|Traceback|Error|REFUSED|STOP:|rc=[1-9]|cannot access|No such file/, "var(--danger)"],
+  [/WARN|skipped|not reported|exit 4/, "var(--warn)"],
+];
+function LiveLog({ lines, updated }) {
+  const box = useRef(null), follow = useRef(true);
+  useEffect(() => {
+    const el = box.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [lines]);
+  const onScroll = () => {
+    const el = box.current;
+    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
+  return (
+    <>
+      <pre ref={box} onScroll={onScroll} className="logview" style={{ maxHeight: 340 }}>
+        {lines.length ? lines.map((l, i) => {
+          const tone = TONE.find(([re]) => re.test(l));
+          return <div key={i} style={{ color: tone?.[1] }}>{l}</div>;
+        }) : "Nothing written yet."}
+      </pre>
+      <div style={{ ...muted, marginTop: 5 }}>updated {updated} · follows the newest line unless you scroll up</div>
+    </>
+  );
+}
+
+function Fold({ icon, title: t, open = false, children }) {
   return (
     <details className="card" open={open}>
-      <summary style={{ cursor: "pointer", fontWeight: 600 }}>{title}</summary>
+      <summary style={{ cursor: "pointer", fontWeight: 600, listStyle: "none" }}>
+        <span style={title}><Icon as={icon} color="var(--ink-2)" />{t}</span>
+      </summary>
       <div style={{ marginTop: 10 }}>{children}</div>
+    </details>
+  );
+}
+
+function Step({ x, i }) {
+  const [I, color] = STATE_ICON[x.state] || STATE_ICON.queued;
+  const [what, tasks] = STEP_INFO[x.name] || ["", ""];
+  return (
+    <details style={{ borderTop: "1px solid var(--line)" }} open={x.state === "running"}>
+      <summary style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", cursor: "pointer", listStyle: "none" }}>
+        <Icon as={ChevronRight} color="var(--ink-3)" size={14} />
+        <span style={{ ...muted, width: 18, textAlign: "right" }}>{i + 1}</span>
+        <Icon as={I} color={color} spin={x.state === "running"} />
+        <code style={{ flex: 1 }}>{x.name}</code>
+        {x.gate && <span style={{ ...muted, ...title, gap: 4 }} title="a failure here stops the chain">
+          <Icon as={ShieldCheck} color="var(--ink-3)" size={13} />gate</span>}
+        {x.hours != null && <span style={muted}>{x.hours} h</span>}
+        <StatePill state={x.state} label={x.state === "blocked" ? "skipped" : x.state} />
+      </summary>
+      <div style={{ padding: "0 0 12px 52px", fontSize: 13 }}>
+        {what && <p style={{ margin: "0 0 6px" }}>{what}</p>}
+        <p style={{ ...muted, margin: "0 0 6px" }}>
+          {tasks && <>Tasks: {tasks} · </>}planned {x.hours ?? "?"} h
+          {x.gate && " · gate: a failure stops the whole chain"}
+        </p>
+        {x.cmd && <pre className="logview" style={{ margin: 0 }}>{x.cmd}</pre>}
+      </div>
     </details>
   );
 }
@@ -47,9 +141,11 @@ export default function RevisionPage() {
     : s.stopped ? "stopped" : s.steps.every((x) => x.state !== "queued") ? "finished" : "not started";
   const pill = { running: "running", stopped: "failed", finished: "completed" }[chain] || "queued";
   const doneCount = s ? s.steps.filter((x) => x.state !== "queued" && x.state !== "running").length : 0;
+  const updated = d ? new Date(d.ts).toLocaleTimeString() : "—";
 
   return (
     <main>
+      <style>{"@keyframes spin{to{transform:rotate(360deg)}} details>summary::-webkit-details-marker{display:none}"}</style>
       <PageHeader eyebrow="Jetson Orin Nano" title="Revision runs"
                   sub="The unattended chain of revision steps (benchmark/revision_runs/run_all.sh). It runs outside the job queue, so it is shown here instead.">
         <StatePill state={pill} label={`chain ${chain}`} />
@@ -59,51 +155,43 @@ export default function RevisionPage() {
         <p className="setup-hint">{d.hint}</p></section>}
 
       {s && <>
-        {/* 1. Where it is now */}
         <section className="card">
-          {s.stopped && <p className="setup-hint" style={{ marginTop: 0 }}>{s.stopped}</p>}
-          {s.chain && <Bar label={`Whole chain · step ${Math.min(doneCount + 1, s.steps.length)} of ${s.steps.length}`}
+          <h2 style={title}><Icon as={Gauge} color="var(--ink-2)" />Progress</h2>
+          {s.stopped && <p className="setup-hint">{s.stopped}</p>}
+          {s.chain && <Bar icon={ListChecks} label={`Whole chain · step ${Math.min(doneCount + 1, s.steps.length)} of ${s.steps.length}`}
             pct={s.chain.pct}
             note={`about ${s.chain.hours_left} h left · finish around ${s.chain.finish} · estimate from planned hours per step`} />}
-          {s.current && s.chain?.step_hours != null && <Bar label={`Step now: ${s.current}`} pct={s.chain.step_pct}
+          {s.current && s.chain?.step_hours != null && <Bar icon={Clock} label={`Step now: ${s.current}`} pct={s.chain.step_pct}
             note={`started ${s.chain.step_started} · planned ${s.chain.step_hours} h · estimate, held below 100% until it ends`} />}
-          {s.run && <Bar label={`Run now: ${s.run.run}`} pct={s.run.pct}
+          {s.run && <Bar icon={Activity} label={`Run now: ${s.run.run}`} pct={s.run.pct}
             note={`${s.run.done}/${s.run.total} questions · ${s.run.elapsed} elapsed · about ${s.run.eta} left · lm-eval's own count`} />}
           {!s.chain && !s.run && <p className="setup-hint">No progress data from the board yet (its status script may be older than this page).</p>}
         </section>
 
-        {/* 2. The steps */}
         <section className="card">
-          <h2 style={{ marginTop: 0 }}>Steps</h2>
-          {s.steps.map((x, i) => (
-            <div key={x.name} style={row}>
-              <span style={{ ...muted, width: 22, textAlign: "right" }}>{i + 1}</span>
-              <code style={{ flex: 1 }}>{x.name}</code>
-              {x.gate && <span style={muted} title="a failure here stops the chain">gate</span>}
-              <StatePill state={x.state} label={x.state === "blocked" ? "skipped" : x.state} />
-            </div>))}
-          <p style={{ ...muted, marginTop: 10 }}>
-            Gates stop the chain if they fail. Not in the chain (need a person): 12 meter validation; 22 and 10 power modes.
-          </p>
+          <h2 style={title}><Icon as={ListChecks} color="var(--ink-2)" />Steps <span style={muted}>· click a step for what it tests and its exact command</span></h2>
+          <div style={{ marginTop: 8 }}>{s.steps.map((x, i) => <Step key={x.name} x={x} i={i} />)}</div>
+          <p style={{ ...muted, marginTop: 10 }}>Not in the chain (need a person): 12 meter validation; 22 and 10 power modes.</p>
         </section>
 
-        {/* 3. Details, folded */}
-        {s.correctness_alive && <Fold title="Correctness run (07) — live log" open>
-          <pre className="logview">{s.correctness_log.join("\n")}</pre></Fold>}
+        {s.correctness_alive && <Fold icon={Terminal} title="Correctness run (07) — live log" open>
+          <LiveLog lines={s.correctness_log} updated={updated} /></Fold>}
 
-        <Fold title={`Chain log${s.current ? ` — now: ${s.current}` : ""}`}>
-          <pre className="logview">{s.log.length ? s.log.join("\n") : "run_all.sh has not written a log yet."}</pre>
+        <Fold icon={Terminal} title={`Chain log${s.current ? ` — now: ${s.current}` : ""}`} open={!s.correctness_alive}>
+          <LiveLog lines={s.log} updated={updated} />
         </Fold>
 
-        <Fold title={`Results by step folder (${s.folders.length})`}>
+        <Fold icon={FolderOpen} title={`Results by step folder (${s.folders.length})`}>
           {s.folders.map((f, k) => (
             <details key={f.dir} open={k === 0} style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>
-              <summary style={{ cursor: "pointer" }}>
-                <code>{f.dir.split("/").pop()}</code> <span style={muted}>· {f.runs.length} run{f.runs.length === 1 ? "" : "s"}</span>
+              <summary style={{ cursor: "pointer", listStyle: "none" }}>
+                <span style={title}><Icon as={FolderOpen} color="var(--ink-3)" size={14} />
+                  <code>{f.dir.split("/").pop()}</code><span style={muted}>· {f.runs.length} run{f.runs.length === 1 ? "" : "s"}</span></span>
               </summary>
-              {f.identity.length > 0 && <pre className="logview" style={{ marginTop: 8 }}>{f.identity.join("\n")}</pre>}
+              {f.identity.length > 0 && <div style={{ marginTop: 8 }}><LiveLog lines={f.identity} updated={updated} /></div>}
               {f.runs.map((r, i) => (
-                <div key={i} style={row}>
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: "1px solid var(--line)" }}>
+                  <Icon as={r.rc === "0" ? CircleCheck : CircleX} color={r.rc === "0" ? "var(--ok)" : "var(--danger)"} size={14} />
                   <code style={{ flex: 1 }}>{r.label}</code>
                   <span style={muted}>{r.start} → {r.end}</span>
                   <StatePill state={r.rc === "0" ? "completed" : "failed"} label={`exit ${r.rc}`} />
