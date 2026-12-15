@@ -102,6 +102,32 @@ def run_progress():
             "total": int(total), "elapsed": elapsed, "eta": eta}
 
 
+def results(d):
+    """One row per finished run in a step folder: accuracy from lm-eval's results
+    file, speed / energy / power from the measured summary.json."""
+    rows = []
+    for summ in sorted(glob.glob(os.path.join(d, "measured", "*", "summary.json"))):
+        try:
+            m = json.load(open(summ))
+        except (OSError, ValueError):
+            continue
+        label = m.get("label") or os.path.basename(os.path.dirname(summ))
+        acc = n = None
+        res = sorted(glob.glob(os.path.join(d, label, "*", "results_*.json")))
+        if res:
+            try:
+                r = json.load(open(res[-1]))["results"].get("mmlu_pro", {})
+                acc, n = r.get("exact_match,custom-extract"), r.get("sample_len")
+            except (OSError, ValueError, KeyError):
+                pass
+        t, e, pw = m.get("tokens", {}), m.get("efficiency", {}), m.get("power", {})
+        rows.append({"label": label, "acc": round(100 * acc, 1) if acc is not None else None, "n": n,
+                     "tok_s": t.get("decode_tok_s"), "tokens": t.get("generated_tokens"),
+                     "j_tok": e.get("j_per_generated_token"), "w": pw.get("generation_mean_w"),
+                     "wh": pw.get("energy_wh"), "min": round(m["wall_s"] / 60) if m.get("wall_s") else None})
+    return rows
+
+
 def ts(line):
     try:
         return datetime.strptime(line[:19], "%Y-%m-%dT%H:%M:%S").timestamp()
@@ -173,7 +199,7 @@ def status():
         idents = []
         for lg in glob.glob(os.path.join(d, "*.log")) + glob.glob(os.path.join(d, "*", "*.gate")):
             idents += [l.strip() for l in tail(lg, 400) if "byte-identical" in l or l.startswith(("PASS", "FAIL"))]
-        folders.append({"dir": d.rstrip("/"), "runs": runs, "identity": idents[-12:]})
+        folders.append({"dir": d.rstrip("/"), "runs": runs, "identity": idents[-12:], "results": results(d)})
     t07 = sorted(glob.glob(os.path.join(REV, "07-*.log")))
     return {
         "chain_alive": chain_alive, "current": current, "stopped": stopped,
