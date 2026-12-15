@@ -41,9 +41,46 @@ def alive(pattern):
     return subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0
 
 
+def procs(pattern):
+    r = subprocess.run(["pgrep", "-af", pattern], capture_output=True, text=True)
+    return r.stdout.splitlines()
+
+
+def replay_progress(lines):
+    """A replay gate (ae_gate.py or bench_prompts.py) working now: replies checked
+    in the current leg (since the last '==' summary or step start), of how many."""
+    gate, bench = procs("[a]e_gate.py"), procs("[b]ench_prompts.py")
+    if not (gate or bench):
+        return None
+    total = None
+    if gate:
+        m = re.search(r"--per-category (\d+)", gate[0])
+        total = 14 * int(m.group(1)) if m else None
+        what = "ae_gate.py replay"
+    else:
+        m = re.search(r"--prompts (\S+)", bench[0])
+        try:
+            total = sum(1 for _ in open(m.group(1))) if m else None
+        except OSError:
+            pass
+        what = "bench_prompts.py replay"
+    leg = []
+    for l in reversed(lines):
+        if l.startswith("==") or " start " in l:
+            break
+        leg.append(l)
+    same = sum(1 for l in leg if l.startswith("same "))
+    diff = sum(1 for l in leg if l.startswith("DIFF"))
+    done = same + diff
+    return {"what": what, "done": done, "total": total, "same": same, "diff": diff,
+            "pct": round(100 * done / total) if total else None}
+
+
 def run_progress():
     """The lm-eval run working now under ~/research/revision: questions done and
-    lm-eval's own time estimate. None when no run has written in 10 minutes."""
+    lm-eval's own time estimate. None unless lm-eval is running right now."""
+    if not procs("[l]m_eval run"):
+        return None
     logs = [p for p in glob.glob(os.path.join(REV, "**", "lm_eval.log"), recursive=True)
             if time.time() - os.path.getmtime(p) < 600]
     if not logs:
@@ -134,7 +171,7 @@ def status():
     t07 = sorted(glob.glob(os.path.join(REV, "07-*.log")))
     return {
         "chain_alive": chain_alive, "current": current, "stopped": stopped,
-        "chain": chain, "run": run_progress(),
+        "chain": chain, "run": run_progress(), "replay": replay_progress(lines),
         "steps": out, "log": lines[-40:],
         "correctness_log": tail(t07[-1], 25) if t07 else [],
         "correctness_alive": alive("[0]7_correctness.sh"),
