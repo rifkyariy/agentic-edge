@@ -31,10 +31,15 @@ for c in sorted(cats, key=lambda c: raw[c] - int(raw[c]), reverse=True):
     alloc[c] += 1
 # Independent subsets must not overlap, or pooling would double-count.
 taken = set()
+# Find each excluded subset whatever its size (s1-s3 are n=100, a held-out set may not be),
+# and stop if one is missing: a silent skip would let the new subset overlap it.
+import glob
 for t in [x for x in args.exclude.split(",") if x]:
-    f = f"mmlupro_subset{args.n}_{t}_ids.json"
-    if os.path.exists(f):
-        taken |= {q for v in json.load(open(f))["question_ids"].values() for q in v}
+    found = glob.glob(f"mmlupro_subset*_{t}_ids.json")
+    if len(found) != 1:
+        raise SystemExit(f"--exclude {t}: expected one mmlupro_subset*_{t}_ids.json, found {found}")
+    taken |= {q for v in json.load(open(found[0]))["question_ids"].values() for q in v}
+print("excluding", len(taken), "questions from", args.exclude or "nothing")
 rng = random.Random(args.seed)
 samples, qids = {}, {}
 for c in cats:
