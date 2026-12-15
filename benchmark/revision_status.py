@@ -72,8 +72,15 @@ def steps():
     except OSError:
         return []
     # name, gate flag and the exact command, as run_all.sh will run it
-    return [(n, g, c.replace('\\"', '"').replace("\\$", "$"))
-            for n, g, c in re.findall(r'^\s*"([^|"]+)\|(gate)?\|(.*)"\s*$', src, re.M)]
+    # spell out run_all.sh's shorthands ($B benchmark, $M models, $R research) as full paths
+    names = {"$B": HERE, "$M": os.path.expanduser("~/research/models"), "$R": os.path.expanduser("~/research")}
+    def full(c):
+        c = c.replace('\\"', '"').replace("\\$", "$")
+        for k, v in names.items():
+            c = c.replace(k + "/", v + "/")
+        # steps start as ./NN_*.sh from revision_runs/: show that folder too
+        return re.sub(r"(^|\s)\./", lambda m: m.group(1) + os.path.join(HERE, "revision_runs") + "/", c)
+    return [(n, g, full(c)) for n, g, c in re.findall(r'^\s*"([^|"]+)\|(gate)?\|(.*)"\s*$', src, re.M)]
 
 
 def status():
