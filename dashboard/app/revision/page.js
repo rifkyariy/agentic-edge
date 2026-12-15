@@ -185,6 +185,31 @@ export default function RevisionPage() {
           <LiveLog lines={s.log} updated={updated} />
         </Fold>
 
+        {(() => {
+          const rows = s.folders.flatMap(f => (f.results || []).map(r => ({ ...r, step: f.dir.split("/").pop() })));
+          const n = v => v == null ? "–" : v;
+          return rows.length > 0 && <Fold icon={Activity} title={`Results summary (${rows.length} finished run${rows.length === 1 ? "" : "s"})`} open>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead><tr style={{ textAlign: "right", color: "var(--ink-3)" }}>
+                  {["Step", "Run", "Accuracy %", "Questions", "Decode tok/s", "J / token", "Gen. power W", "Energy Wh", "Minutes"].map((h, i) =>
+                    <th key={h} style={{ padding: "6px 8px", textAlign: i < 2 ? "left" : "right", fontWeight: 500 }}>{h}</th>)}
+                </tr></thead>
+                <tbody>{rows.map((r, i) => (
+                  <tr key={i} style={{ borderTop: "1px solid var(--line)", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                    <td style={{ padding: "6px 8px", textAlign: "left" }}><code>{r.step}</code></td>
+                    <td style={{ padding: "6px 8px", textAlign: "left" }}><code>{r.label}</code></td>
+                    <td style={{ padding: "6px 8px" }}>{n(r.acc)}</td><td style={{ padding: "6px 8px" }}>{n(r.n)}</td>
+                    <td style={{ padding: "6px 8px" }}>{n(r.tok_s)}</td><td style={{ padding: "6px 8px" }}>{n(r.j_tok)}</td>
+                    <td style={{ padding: "6px 8px" }}>{n(r.w)}</td><td style={{ padding: "6px 8px" }}>{n(r.wh)}</td>
+                    <td style={{ padding: "6px 8px" }}>{n(r.min)}</td>
+                  </tr>))}</tbody>
+              </table>
+            </div>
+            <div style={{ ...muted, marginTop: 6 }}>Module power (INA3221 VDD_IN), not wall power. Accuracy is MMLU-Pro exact match on the run's subset; each row is one run, failed ones included in the folders below.</div>
+          </Fold>;
+        })()}
+
         <Fold icon={FolderOpen} title={`Results by step folder (${s.folders.length})`}>
           {s.folders.map((f, k) => (
             <details key={f.dir} open={k === 0} style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>
