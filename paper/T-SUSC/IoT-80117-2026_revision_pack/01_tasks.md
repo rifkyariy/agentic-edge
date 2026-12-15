@@ -203,7 +203,7 @@ Priority P1–P3 comes from how many reviewers raised it and how central it is. 
 - **What the manuscript has now:** 'The two mechanisms are runtime-agnostic' stated as fact
 - **Notes:** R5 PDF explicitly allows narrowing if hardware is unavailable.
 
-### [ ] T59 — Put version pins in the paper: commit hashes (little-gemma, llama.cpp, lm-eval), model file checksums, CUDA/JetPack, compile flags, prompt IDs, seeds, commands
+### [x] T59 — Put version pins in the paper: commit hashes (little-gemma, llama.cpp, lm-eval), model file checksums, CUDA/JetPack, compile flags, prompt IDs, seeds, commands
 - **Priority:** P1 · **TSUSC:** Core · **Type:** Writing · **Theme:** Reproducibility · **Status:** To do
 - **Raised by:** R2, R3, R5
 - **Plan / what you need:** Reproducibility table: commits, model sha256, JetPack/CUDA/L4T, nvpmodel, build flags, seeds. New runs get these from the T65 manifest.
