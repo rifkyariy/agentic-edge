@@ -71,7 +71,9 @@ def steps():
         src = open(os.path.join(HERE, "revision_runs", "run_all.sh")).read()
     except OSError:
         return []
-    return re.findall(r'^\s*"([^|"]+)\|(gate)?\|', src, re.M)
+    # name, gate flag and the exact command, as run_all.sh will run it
+    return [(n, g, c.replace('\\"', '"').replace("\\$", "$"))
+            for n, g, c in re.findall(r'^\s*"([^|"]+)\|(gate)?\|(.*)"\s*$', src, re.M)]
 
 
 def status():
@@ -86,12 +88,12 @@ def status():
     current = started[-1] if started and started[-1] not in ended else None
     chain_alive = alive("[r]un_all.sh")
     out = []
-    for name, gate in steps():
+    for name, gate, cmd in steps():
         s = state.get(name)
         st = {"done": "completed", "failed": "failed", "skipped": "blocked"}.get(s)
         if st is None:
             st = "running" if name == current and chain_alive else "queued"
-        out.append({"name": name, "gate": bool(gate), "state": st})
+        out.append({"name": name, "gate": bool(gate), "state": st, "cmd": cmd, "hours": HOURS.get(name)})
     stopped = next((l for l in reversed(lines) if "STOP:" in l), None)
     # Chain progress: finished steps count their planned hours, the running one
     # its elapsed share (capped at 95 % until it ends). An estimate, not a measurement.
