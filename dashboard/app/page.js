@@ -225,8 +225,10 @@ function Device({ box, hist, onOpen }) {
   const engine = procs.little_gemma ? "little-gemma" : procs.llama_server ? "llama.cpp" : null;
   const model = (procs.little_gemma || procs.llama_server)?.model
     ?.replace(/gemma-4-|-it-qat-UD-Q4_K_XL\.gguf/g, "");
+  // An engine serving outside the queue and run_measured.sh (an ae_gate.py or
+  // revision_runs test) is still activity, not "idle".
   const activity = procs.lm_eval ? "benchmark" : procs.run_measured ? "measured run" : procs.build ? "building" :
-    procs.download ? "downloading" : "idle";
+    procs.download ? "downloading" : engine ? "engine running" : "idle";
   const live = activity !== "idle";
 
   return (

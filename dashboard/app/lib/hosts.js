@@ -44,6 +44,10 @@ export function hint(err, h) {
     return `"${h.host}" is not a host this Mac knows. Add it to ~/.ssh/config, `
          + `or set ${h.id === "pi" ? "PI_HOST" : "JETSON_HOST"} in dashboard/.env.local.`;
   }
+  if (e.includes("host key has changed") || e.includes("host key verification failed")) {
+    return `Verify the board's new host key out of band before trusting it (AGENTS.md §6), `
+         + `then remove the old one with: ssh-keygen -R ${h.host}`;
+  }
   if (e.includes("permission denied") || e.includes("publickey")) {
     return `${h.host} refused the key. Run: ssh-copy-id ${h.host}`;
   }

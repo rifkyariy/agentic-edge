@@ -37,8 +37,12 @@ export async function onBoard(box, script, args = [],
     // exited 1; that message beats "Command failed: ssh ...".
     let parsed = null;
     try { parsed = parse(e.stdout || ""); } catch { /* not ours */ }
+    const raw = (e.stderr || e.message || "failed").toString();
+    // ssh's changed-host-key banner is 20 lines of @ signs; say what it means in one.
     const error = parsed?.error
-      || (e.stderr || e.message || "failed").toString().trim().slice(0, 400);
+      || (/REMOTE HOST IDENTIFICATION HAS CHANGED/.test(raw)
+          ? `ssh refused ${box.host}: its host key has changed since this Mac last connected.`
+          : raw.trim().slice(0, 400));
     return { ok: false, error, hint: hint(error, box) };
   }
 }
