@@ -13,6 +13,7 @@ export const PAGES = [
   { href: "/queue", label: "Queue", hint: "queue runs, see prechecks and logs", badge: true },
   { href: "/history", label: "History", hint: "every run on disk; failures on request" },
   { href: "/compare", label: "Compare", hint: "Pi 5, Orin Nano and iPhone, paired" },
+  { href: "/revision", label: "Revision", hint: "the unattended revision chain on the Jetson: steps, progress, results" },
 ];
 
 // The iPhone has no daemon to be up or down; it is as alive as its last upload.
