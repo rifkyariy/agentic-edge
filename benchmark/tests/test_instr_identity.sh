@@ -24,14 +24,25 @@ run() {   # name, extra flags
     python3 -c 'import re,sys; m=[re.match(r"^turn: \d+ in [\d.]+s .*?, (\d+) out ([\d.]+)s", l) for l in open(sys.argv[1])]; m=[x for x in m if x]; print("  %s decode %.2f tok/s" % (sys.argv[2], sum(int(x[1]) for x in m) / sum(float(x[2]) for x in m)))' \
         "$OUT/$1/engine.log" "$1"
 }
-run off ""
-mkdir -p "$OUT/dump" "$OUT/top2"
-run dump "-dump $OUT/dump"
-run top2 "-dump $OUT/top2 -top2"
+# LEGS picks which legs to run (default all three), e.g. LEGS="dump top2" to
+# rerun only the dump legs. The engine's dump folders (*-files) are kept apart
+# from ae_gate.py's run folders, which it must create itself.
+LEGS="${LEGS:-off dump top2}"
+for leg in $LEGS; do
+    case "$leg" in
+      off)  run off "" ;;
+      dump) mkdir -p "$OUT/dump-files"; run dump "-dump $OUT/dump-files" ;;
+      top2) mkdir -p "$OUT/top2-files"; run top2 "-dump $OUT/top2-files -top2" ;;
+      *) echo "unknown leg $leg"; exit 2 ;;
+    esac
+done
 for d in dump top2; do
-    n=$(ls "$OUT/$d"/req-*.jsonl | wc -l)
+    case " $LEGS " in *" $d "*) ;; *) continue ;; esac
+    n=$(ls "$OUT/$d-files"/req-*.jsonl | wc -l)
     [ "$n" -eq 14 ] || { echo "FAIL: $d wrote $n request files, want 14"; exit 1; }
 done
-[ "$(grep -c '"k":"logit"' "$OUT"/top2/req-*.jsonl | awk -F: '{s+=$2} END {print s}')" -gt 0 ] \
-    || { echo "FAIL: -top2 wrote no logit rows"; exit 1; }
-echo "PASS: 3 x 14/14 byte-identical; dumps in $OUT"
+case " $LEGS " in *" top2 "*)
+    [ "$(grep -c '"k":"logit"' "$OUT"/top2-files/req-*.jsonl | awk -F: '{s+=$2} END {print s}')" -gt 0 ] \
+        || { echo "FAIL: -top2 wrote no logit rows"; exit 1; } ;;
+esac
+echo "PASS: legs [$LEGS] 14/14 byte-identical; results in $OUT"
