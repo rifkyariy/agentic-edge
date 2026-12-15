@@ -18,7 +18,7 @@ Nothing here has been run. These scripts were written on the Mac on 2026-12-14. 
 
 ## Before the first script
 
-1. **Get the code to the board.** `paper/T-SUSC/` and the new `benchmark/` files are not committed yet. Commit and pull, or copy them. Never copy over a script that is running (AGENTS rule 1).
+1. **Get the code to the board:** pull `copr-engine` on the Jetson. These scripts live in `benchmark/revision_runs/`. Never update a script that is running (AGENTS rule 1).
 2. **Build:**
    ```bash
    cd ~/research/agentic-edge/benchmark && INSTR=1 ./little_gemma/setup_jetson.sh && REUSE=1 ./little_gemma/setup_jetson.sh

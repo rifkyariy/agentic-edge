@@ -1,4 +1,4 @@
-# Shared by every runs/NN_*.sh (sourced, not run). Jetson only.
+# Shared by every benchmark/revision_runs/NN_*.sh (sourced, not run). Jetson only.
 #
 # Each step script declares its board state and calls these. A script:
 #   - refuses to start if nvpmodel or the clocks differ from what it declares

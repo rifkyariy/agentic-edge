@@ -59,3 +59,7 @@ Source: https://ieeecs-media.computer.org/assets/pdf/transactions_art_guide.pdf 
 - Figure labels 8 pt Helvetica; no descriptions inside figures (they are moved to the caption), so explanations go in the body text and captions stay short (title + key).
 - One-column figures at most 3.39 in (244 pt) wide; draw at final size, do not scale text down. Algorithms are one column. Vector PDF/EPS preferred; embed fonts.
 The paper follows this: figbase TikZ style (8 pt sans, 1 pt lines), tintA = serA!55 (~31 % grey), every figure under 244 pt at full size.
+
+## Where things live (2026-12-15)
+
+The phase 3 run scripts moved to `benchmark/revision_runs/` (public, no review content). This revision pack and the T-SUSC draft are private: they live only on the local branch `copr-engine-private`; the public `copr-engine` carries the benchmark code only, and nothing under `paper/` differs from origin there.
