@@ -7,8 +7,8 @@ source "$(dirname "$0")/lib.sh"
 standard_board
 start_step 16 "$GGUF_E2B"
 for set in s1 s2 s3; do
-    ref=$(ls "$S/mmlupro100-lg-e2b-$set"/samples*.jsonl* 2>/dev/null | head -1)
-    [ -n "$ref" ] || die "no archived little-gemma samples for $set in $S" 4
+    ref="$S/mmlupro100-lg-e2b-$set"
+    [ -d "$ref" ] || die "no archived little-gemma run for $set in $S" 4
     "$B/mmlupro_prompts.py" "$ref" > "$OUTS/prompts_mmlupro_$set.jsonl"
 done
 for c in $(shuffled {lg,copr,copr-slots}:{s1,s2,s3}); do

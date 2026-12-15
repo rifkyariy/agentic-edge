@@ -22,13 +22,12 @@ mkdir -p "$OUT"
     --per-category 1 --out "$OUT/k1" | tee "$OUT/k1.gate"
 grep -q "14/14 byte-identical" "$OUT/k1.gate" || { echo "FAIL: K=1 changed replies"; exit 1; }
 grep -m1 "kv rows per layer" "$OUT/k1/engine.log" || echo "WARN: no ring-size line"
-ls "$REF"/samples*.jsonl* >/dev/null
-./mmlupro_prompts.py "$(ls "$REF"/samples*.jsonl* | head -1)" > "$OUT/prompts_mmlupro_s1.jsonl"
+./mmlupro_prompts.py "$REF" > "$OUT/prompts_mmlupro_s1.jsonl"   # a run folder: per-subject files on the board
 shuf_run() {   # name, flags
     # bench_prompts' ae engine is the S9 tree; point it at this build for the run
     BENCH_AE_BIN="$BIN" ./bench_prompts.py --engine ae --model "$M" --flags "$2" \
         --prompts "$OUT/prompts_mmlupro_s1.jsonl" --out "$OUT/$1" --shuffle-seed 20261214
-    ./mmlupro_prompts.py --compare "$(ls "$REF"/samples*.jsonl* | head -1)" "$OUT/$1/samples_mmlupro_s1.jsonl" \
+    ./mmlupro_prompts.py --compare "$REF" "$OUT/$1/samples_mmlupro_s1.jsonl" \
         || { echo "FAIL: $1 changed replies"; exit 1; }
     echo "  $1: $(grep -c '^reuse:  ' "$OUT/$1/engine.log" || true) of 100 requests restored a snapshot"
 }

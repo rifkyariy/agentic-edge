@@ -55,6 +55,28 @@ Nothing here has been run. These scripts were written on the Mac on 2026-12-14. 
 
 **Step 24** is not a script. It means keeping `METER_CMD` set for steps 14–21, so every final number also has board or wall energy.
 
+## Running it all unattended
+
+`run_all.sh` chains the steps above (except 12, 22 and 10, which need the meter or a
+manual power-mode switch) and keeps going without the Mac or any ssh session:
+
+```bash
+cd ~/research/agentic-edge/benchmark/revision_runs
+nohup ./run_all.sh > ~/research/revision/run_all.log 2>&1 < /dev/null &
+DRY=1 ./run_all.sh            # the plan and what is already done; runs nothing
+tail -f ~/research/revision/run_all.log
+```
+
+It waits for a running `07_correctness.sh`, then reruns the T65 dump legs and the full
+T04 reuse test as gates (their first pass hit script bugs), then runs 09, 05, 11, 06, 23, 14, 15, 16, 21, 20, 19. A failed
+gate, or a step refusing because the board changed (exit 2/3), stops the chain; a
+missing prerequisite (exit 4) is skipped and logged. Progress is kept in
+`~/research/revision/run_all.state`: after a reboot, run the same command and it
+resumes. Choices it makes without asking: llama.cpp's full run uses n3m3 (the
+paper's setting), the draft heads run at width 3, and the trade-off chart uses
+the only extra E2B quantization on the board (Q8_0). Check the sweep logs and rerun a
+step by hand if a sweep points elsewhere.
+
 ## Not runnable yet (they refuse with exit 4)
 
 | Script | Why |
