@@ -46,6 +46,30 @@ STEPS=(
 PENDING="12-meter-validation (external meter), 22-power-mode-sweep and 10-25w (switch modes with sudo nvpmodel), 08/13/17/18 (harness not built)"
 
 log() { echo "$(date +%Y-%m-%dT%H:%M:%S) $*"; }
+
+# Stall watchdog. On 2026-12-17 the exFAT SSD froze for 11 h: every writer hung in the
+# kernel and the chain sat silent. A running step must touch a file under revision/ or
+# stdbench/ every STALL_MIN minutes (telemetry writes at 1 Hz); if nothing does, or the
+# check itself cannot read the disk within 30 s, stop the whole chain loudly.
+STALL_MIN=${STALL_MIN:-30}
+stalled() {
+    local n
+    n=$(timeout 30 find "$R/revision" "$R/stdbench" -newermt "$STALL_MIN minutes ago" -type f -print -quit 2>/dev/null) || return 0
+    [ -z "$n" ]
+}
+run_step() {     # run_step <name> <cmd>: the step's exit code, or 99 if it stalled
+    setsid bash -c "$2" & local pid=$! since=$SECONDS
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 60
+        # the wait step writes nothing; everything else must show life after a grace period
+        if [ "$1" != 07-wait ] && [ $((SECONDS - since)) -gt $((STALL_MIN * 60)) ] && stalled; then
+            log "STALL: $1 wrote nothing for $STALL_MIN min (or the disk did not answer); stopping it"
+            kill -TERM -- "-$pid" 2>/dev/null; sleep 30; kill -KILL -- "-$pid" 2>/dev/null
+            return 99
+        fi
+    done
+    wait "$pid"
+}
 done_step() { grep -qx "$1 done" "$STATE"; }
 
 log "run_all: ${#STEPS[@]} steps; state in $STATE"
@@ -54,9 +78,10 @@ for s in "${STEPS[@]}"; do
     if done_step "$name"; then log "skip $name (done earlier)"; continue; fi
     if [ "${DRY:-0}" = 1 ]; then log "would run $name${gate:+ (gate)}: $cmd"; continue; fi
     log "start $name"
-    bash -c "$cmd"; rc=$?
+    run_step "$name" "$cmd"; rc=$?
     log "end $name rc=$rc"
     if [ "$rc" = 0 ]; then echo "$name done" >> "$STATE"; continue; fi
+    if [ "$rc" = 99 ]; then log "STOP: $name stalled; check the disk (dmesg, df) before starting run_all.sh again"; echo "$name stalled" >> "$STATE"; exit 1; fi
     if [ -n "$gate" ]; then log "STOP: gate $name failed; nothing after it runs"; exit 1; fi
     case "$rc" in
       2|3) log "STOP: $name refused, the board state changed or it is busy; fix it and start run_all.sh again"; exit 1 ;;
