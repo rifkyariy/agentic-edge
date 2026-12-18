@@ -162,7 +162,7 @@ function Results({ folders }) {
   const head = { ...cell, borderTop: "none", color: "var(--ink-3)", fontWeight: 500, fontSize: 12, textAlign: "left" };
   return (
     <Fold icon={Activity} title={`Results summary (${rows.length} finished run${rows.length === 1 ? "" : "s"})`} open>
-      <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "grid", gap: 16, maxHeight: "70vh", overflowY: "auto", paddingRight: 4 }}>
         {models.map(([m, rs]) => {
           // little-gemma and CoPR must agree exactly (same bytes); llama.cpp is another engine and may differ
           const lg = rs.filter(r => !r.label.startsWith("llama-")), ll = rs.filter(r => r.label.startsWith("llama-"));
