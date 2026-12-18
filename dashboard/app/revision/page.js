@@ -130,7 +130,11 @@ function Step({ x, i }) {
 
 // One finished run, named for a reader: engine, switches, subset.
 function runName(label) {
-  const subset = (label.match(/-(h\d|s\d)\b/) || [])[1];
+  const sub = (label.match(/-(h\d|s\d)\b/) || [])[1];
+  // another weight file (step 23): its own accuracy group, named in the title
+  const quant = (label.match(/-gemma-4-E\dB-it-(\w+)$/i) || [])[1];
+  const cap = (label.match(/-cap(\d+)$/) || [])[1];
+  const subset = sub && quant ? `${sub} ${quant}` : sub;
   let name = label;
   let m;
   if ((m = label.match(/^copr-.*-w(\d+)/))) name = `CoPR, width ${m[1]}`;
@@ -138,8 +142,24 @@ function runName(label) {
   else if (label.startsWith("top2-base")) name = "little-gemma, all switches off (top-2 dump)";
   else if (label.startsWith("top2-full")) name = "CoPR (top-2 dump)";
   else if ((m = label.match(/^llama-ngram-.*-(n\d+m\d+)/))) name = `llama.cpp n-gram ${m[1]}`;
+  else if ((m = label.match(/^mtp(\d+)-/))) name = `llama.cpp + MTP draft head, ${m[1]} tokens`;
+  else if (label.startsWith("llama-ngram-")) name = "llama.cpp n-gram";
+  else if (label.startsWith("lookup-")) name = "little-gemma + prompt lookup only";
+  else if (label.startsWith("copr-slots-")) name = "CoPR, multi-slot reuse";
+  else if (label.startsWith("copr-")) name = "CoPR";
+  else if (label.startsWith("lg-")) name = "little-gemma";
   else if (label.startsWith("llama-")) name = "llama.cpp";
+  if (quant) name += ` · ${quant} weights`;
+  if (cap) name += ` · snapshot cap ${cap}`;
   return { name, subset };
+}
+
+// "14-20261218-012711" -> "14 (18 Dec 01:27)": two folders of one step stay apart
+function stepName(dir) {
+  const f = dir.split("/").pop(), m = f.match(/^(.*)-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d$/);
+  if (!m) return f;
+  const mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m[3] - 1];
+  return `${m[1]} (${+m[4]} ${mon} ${m[5]}:${m[6]})`;
 }
 
 function MiniBar({ value, max, color, best, text }) {
@@ -155,19 +175,25 @@ function MiniBar({ value, max, color, best, text }) {
 }
 
 function Results({ folders }) {
-  const rows = folders.flatMap(f => (f.results || []).map(r => ({ ...r, step: f.dir.split("/").pop().replace(/-\d{8}-\d{6}$/, "") })));
+  const rows = folders.flatMap(f => (f.results || []).map(r => ({ ...r, dir: f.dir, step: stepName(f.dir) })));
   if (!rows.length) return null;
   const models = ["e2b", "e4b"].map(m => [m, rows.filter(r => r.label.includes(`-${m}-`))]).filter(([, rs]) => rs.length);
   const cell = { padding: "8px 10px", borderTop: "1px solid var(--line)", verticalAlign: "middle" };
   const head = { ...cell, borderTop: "none", color: "var(--ink-3)", fontWeight: 500, fontSize: 12, textAlign: "left" };
   return (
     <Fold icon={Activity} title={`Results summary (${rows.length} finished run${rows.length === 1 ? "" : "s"})`} open>
-      <div style={{ display: "grid", gap: 16, maxHeight: "70vh", overflowY: "auto", paddingRight: 4 }}>
+      <div style={{ display: "grid", gap: 16 }}>
         {models.map(([m, rs]) => {
           // little-gemma and CoPR must agree exactly (same bytes); llama.cpp is another engine and may differ
-          const lg = rs.filter(r => !r.label.startsWith("llama-")), ll = rs.filter(r => r.label.startsWith("llama-"));
-          const accs = [...new Set(lg.map(r => r.acc).filter(a => a != null))];
-          const llAcc = [...new Set(ll.map(r => r.acc).filter(a => a != null))];
+          const other = r => /^(llama-|mtp\d)/.test(r.label);
+          // per subset: every little-gemma / CoPR run must score the same; other engines may differ
+          const subs = [...new Set(rs.map(r => runName(r.label).subset).filter(Boolean))].sort();
+          const bySub = subs.map(sb => {
+            const lg = [...new Set(rs.filter(r => !other(r) && runName(r.label).subset === sb && r.acc != null).map(r => r.acc))];
+            const ot = [...new Set(rs.filter(r => other(r) && runName(r.label).subset === sb && r.acc != null).map(r => r.acc))];
+            return { sb, lg, ot };
+          }).filter(x => x.lg.length || x.ot.length);
+          const agree = bySub.every(x => x.lg.length <= 1);
           const maxT = Math.max(...rs.map(r => r.tok_s || 0)), maxJ = Math.max(...rs.map(r => r.j_tok || 0));
           const bestJ = Math.min(...rs.map(r => r.j_tok ?? Infinity));
           return (
@@ -175,16 +201,21 @@ function Results({ folders }) {
               <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 12px", background: "var(--panel-2)" }}>
                 <strong style={{ fontSize: 15 }}>Gemma 4 {m.toUpperCase()}</strong>
                 <span style={muted}>{rs.length} run{rs.length === 1 ? "" : "s"}</span>
-                {accs.length === 1
-                  ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ok)" }}>
-                      <Icon as={CircleCheck} color="var(--ok)" size={14} />little-gemma &amp; CoPR: {accs[0]} % on every run</span>
-                  : <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--warn)" }}>
-                      <Icon as={CircleX} color="var(--warn)" size={14} />little-gemma / CoPR accuracy differs: {accs.join(" / ")} % (check subsets)</span>}
-                {llAcc.length > 0 && <span style={muted}>llama.cpp: {llAcc.join(" / ")} % (other engine)</span>}
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: agree ? "var(--ok)" : "var(--warn)" }}>
+                  <Icon as={agree ? CircleCheck : CircleX} color={agree ? "var(--ok)" : "var(--warn)"} size={14} />
+                  {agree ? "little-gemma & CoPR: same accuracy on every run of each subset" : "little-gemma / CoPR accuracy differs within a subset: check"}</span>
               </header>
-              <div style={{ overflowX: "auto" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 12px", borderTop: "1px solid var(--line)" }}>
+                {bySub.map(x => (
+                  <span key={x.sb} style={{ fontSize: 12, padding: "3px 8px", borderRadius: 6, background: "var(--panel-2)" }}>
+                    <strong>{x.sb}</strong>{" "}
+                    <span style={{ color: x.lg.length > 1 ? "var(--warn)" : "var(--ink-2)" }}>CoPR family {x.lg.length ? x.lg.join(" / ") + " %" : "–"}</span>
+                    {x.ot.length > 0 && <span style={muted}> · llama.cpp {x.ot.join(" / ")} %</span>}
+                  </span>))}
+              </div>
+              <div style={{ overflow: "auto", maxHeight: 420 }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                  <thead><tr>
+                  <thead style={{ position: "sticky", top: 0, zIndex: 1, background: "var(--panel)" }}><tr>
                     <th style={head}>Configuration</th><th style={head}>Decode speed (tok/s)</th>
                     <th style={head}>Energy per token (J) · lower is better</th>
                     <th style={{ ...head, textAlign: "right" }}>Power</th><th style={{ ...head, textAlign: "right" }}>Energy</th>
@@ -193,7 +224,7 @@ function Results({ folders }) {
                   <tbody>{[...rs].sort((a, b) => (b.tok_s || 0) - (a.tok_s || 0)).map(r => {
                     const { name, subset } = runName(r.label);
                     return (
-                      <tr key={r.step + r.label}>
+                      <tr key={r.dir + r.label}>
                         <td style={{ ...cell, minWidth: 280 }} title={r.label}>
                           <div style={{ fontWeight: 500 }}>{name}</div>
                           <div style={{ ...muted, marginTop: 2 }}>
