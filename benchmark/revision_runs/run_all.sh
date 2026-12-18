@@ -39,6 +39,7 @@ STEPS=(
   # cheapest first (2026-12-18): a lost board costs less before the 44 h matrix
   "20-bfcl-fast-power||./20_bfcl_fast_power.sh"
   "19-ifeval-live||./19_ifeval_live.sh"
+  "25-lg-mtp||./25_lg_mtp.sh"
   "16-shuffled||./16_shuffled.sh"
   "21-sustained||HOURS=7 ./21_sustained.sh"
   "15-repeats||./15_repeats.sh"

@@ -97,14 +97,16 @@ gguf() { [ "$1" = e2b ] && echo "$GGUF_E2B" || echo "$GGUF_E4B"; }
 
 # One MMLU-Pro run of an engine configuration on one question set.
 #   mmlu <cfg> <model> <set> [label-suffix]
-# cfg: llama | llama-ngram | lg | lookup | reuse | copr | copr-slots
+# cfg: llama | llama-ngram | lg | lookup | reuse | copr | copr-slots | lg-mtp | reuse-mtp
 # set: s1|s2|s3 (the paper's subsets) or a tag with $S/mmlupro_subset*_<tag>_samples.json
 mmlu() {
     local cfg="$1" m="$2" set="$3" suf="${4:-}" label out samples
     label="$cfg-$m-$set$suf"; out="$OUTS/$label"
     samples=$(ls "$S"/mmlupro_subset*_"$set"_samples.json 2>/dev/null | head -1)
     [ -n "$samples" ] || die "no question set '$set' in $S" 4
-    local slots=14; [ "$m" = e4b ] && slots=8          # T04 defaults: E4B has ~1.6 GiB free
+    # E4B at 8 slots left ~0.76 GB free: the mapped embedding tables were re-read from the SSD
+    # every token (37 MB/s, GPU idle; 2026-12-18). 2 slots keeps it near plain little-gemma.
+    local slots=14; [ "$m" = e4b ] && slots=${E4B_SLOTS:-2}
     local blk="${BLOCK:-3}"
     case "$cfg" in
       llama)       SRVLOG="$out/server.log" run "$label" env SUBSET="$set" OUT_DIR="$out" SAMPLES_FILE="$samples" "$B/std_mmlupro_jetson.sh" "$m" ;;
@@ -115,6 +117,11 @@ mmlu() {
         case "$cfg" in lookup) v=ngram;; reuse) v=reuse;; copr-slots) extra="-reuse-slots $slots -reuse-turns 4";; esac
         SRVLOG="$out/server.log" run "$label" env SUBSET="$set" VARIANT="$v" BLOCK="$blk" OUT_DIR="$out" SAMPLES_FILE="$samples" \
             ENGINE_BIN="$BIN_NEW" EXTRA_FLAGS="$extra $(dumpflag "$label")" "$B/std_mmlupro_lg_jetson.sh" "$m" ;;
+      lg-mtp|reuse-mtp)   # little-gemma's own MTP draft head (LG_MTP_N deep), plain or with prefix reuse
+        local mtp="$R/models/mtp-gemma-4-${m^^}-it.gguf"; [ -f "$mtp" ] || die "no $mtp" 4
+        local bin="$BIN_LG" v=""; [ "$cfg" = reuse-mtp ] && { bin="$BIN_NEW"; v=reuse; }
+        SRVLOG="$out/server.log" run "$label" env SUBSET="$set" VARIANT="$v" OUT_DIR="$out" SAMPLES_FILE="$samples" \
+            LG_MTP_N="${MTP_N:-3}" ENGINE_BIN="$bin" EXTRA_FLAGS="-mtp $mtp" "$B/std_mmlupro_lg_jetson.sh" "$m" ;;
       *) die "unknown cfg $cfg" ;;
     esac
 }
@@ -123,7 +130,7 @@ mmlu() {
 #   prompts <engine: llama|lg|copr|copr-slots> <model> <prompts.jsonl> <label> [extra bench_prompts args]
 prompts() {
     local eng="$1" m="$2" file="$3" label="$4"; shift 4
-    local slots=14; [ "$m" = e4b ] && slots=8
+    local slots=14; [ "$m" = e4b ] && slots=${E4B_SLOTS:-2}
     case "$eng" in
       llama)      run "$label" "$B/bench_prompts.py" --engine llama --model "$m" --prompts "$file" --out "$OUTS/$label" "$@" ;;
       lg)         run "$label" env BENCH_AE_BIN="$BIN_LG" "$B/bench_prompts.py" --engine ae --model "$m" --flags "" --prompts "$file" --out "$OUTS/$label" --latency "$@" ;;
