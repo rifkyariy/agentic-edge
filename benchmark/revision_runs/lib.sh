@@ -55,17 +55,21 @@ require_file() { [ -e "$1" ] || die "missing prerequisite: $1${2:+ ($2)}" 4; }
 
 start_step() {                      # start_step <name> [models...]: folder, manifest, samplers
     STEP="$1"; shift
-    OUTS="$R/revision/$STEP-$(date +%Y%m%d-%H%M%S)"
+    # RESUME_DIR=<an earlier folder of this step>: keep its finished runs, add to it
+    if [ -n "${RESUME_DIR:-}" ]; then OUTS="${RESUME_DIR%/}"; [ -f "$OUTS/runs.tsv" ] || die "RESUME_DIR has no runs.tsv: $OUTS"
+    else OUTS="$R/revision/$STEP-$(date +%Y%m%d-%H%M%S)"; fi
     mkdir -p "$OUTS"
+    local mf="$OUTS/manifest.json"; [ -n "${RESUME_DIR:-}" ] && mf="$OUTS/manifest-resume-$(date +%Y%m%d-%H%M%S).json"
     local margs=() m; for m in "$@"; do margs+=(--model "$m"); done
-    python3 "$B/manifest.py" --out "$OUTS/manifest.json" "${margs[@]}" \
+    python3 "$B/manifest.py" --out "$mf" "${margs[@]}" \
         --binary "$BIN_LG" --binary "$BIN_NEW" --binary ~/build/llama.cpp/build/bin/llama-server \
         --extra "step=$STEP" --extra "seed=$SEED" --extra "meter=${METER_CMD:+on}" || die "manifest failed"
-    python3 "$B/power_fast.py" --out "$OUTS/power_fast.csv" --hz 50 & PF_PID=$!
+    local pf="$OUTS/power_fast.csv"; [ -n "${RESUME_DIR:-}" ] && pf="$OUTS/power_fast-resume-$(date +%Y%m%d-%H%M%S).csv"
+    python3 "$B/power_fast.py" --out "$pf" --hz 50 & PF_PID=$!
     if [ -n "${METER_CMD:-}" ]; then sh -c "$METER_CMD" > "$OUTS/meter.csv" 2> "$OUTS/meter.err" & METER_PID=$!; fi
     trap 'kill ${PF_PID:-} ${METER_PID:-} 2>/dev/null' EXIT
-    printf "label\tstart\tend\trc\n" > "$OUTS/runs.tsv"
-    echo "step $STEP -> $OUTS (seed $SEED, meter ${METER_CMD:+on}${METER_CMD:-off})"
+    [ -n "${RESUME_DIR:-}" ] || printf "label\tstart\tend\trc\n" > "$OUTS/runs.tsv"
+    echo "step $STEP -> $OUTS${RESUME_DIR:+ (resumed: $(awk -F'\t' '$4=="0"' "$OUTS/runs.tsv" | wc -l) runs already done)} (seed $SEED, meter ${METER_CMD:+on}${METER_CMD:-off})"
 }
 
 shuffled() {                        # shuffled <items...>: one per line, fixed-seed order
@@ -74,6 +78,11 @@ shuffled() {                        # shuffled <items...>: one per line, fixed-s
 
 run() {                             # run <label> <command...>: measured, logged in runs.tsv
     local label="$1"; shift
+    if awk -F'\t' -v l="$label" '$1==l && $4=="0"{f=1} END{exit !f}' "$OUTS/runs.tsv"; then
+        echo "skip $label: finished earlier in this folder"; return 0
+    fi
+    # an earlier attempt that did not finish keeps its files, renamed, and its runs.tsv line
+    [ -e "$OUTS/$label" ] && mv "$OUTS/$label" "$OUTS/$label.attempt-$(date +%Y%m%d-%H%M%S)"
     require_idle_board
     local t0; t0=$(date -Is)
     MEASURED_ROOT="$OUTS/measured" "$B/run_measured.sh" "$label" -- "$@"
