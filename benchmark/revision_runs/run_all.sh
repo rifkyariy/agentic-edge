@@ -36,12 +36,13 @@ STEPS=(
   "06-draft-sweep||DRAFT_E2B=$M/mtp-gemma-4-E2B-it.gguf DRAFT_E4B=$M/mtp-gemma-4-E4B-it.gguf ./06_draft_heads.sh sweep"
   "06-draft-full||DRAFT_E2B=$M/mtp-gemma-4-E2B-it.gguf DRAFT_E4B=$M/mtp-gemma-4-E4B-it.gguf ./06_draft_heads.sh full 3"
   "23-pareto||QUANTS=$M/gemma-4-E2B-it-Q8_0.gguf ./23_pareto.sh"
-  "14-full-matrix||./14_full_matrix.sh"
-  "15-repeats||./15_repeats.sh"
-  "16-shuffled||./16_shuffled.sh"
-  "21-sustained||HOURS=7 ./21_sustained.sh"
+  # cheapest first (2026-12-18): a lost board costs less before the 44 h matrix
   "20-bfcl-fast-power||./20_bfcl_fast_power.sh"
   "19-ifeval-live||./19_ifeval_live.sh"
+  "16-shuffled||./16_shuffled.sh"
+  "21-sustained||HOURS=7 ./21_sustained.sh"
+  "15-repeats||./15_repeats.sh"
+  "14-full-matrix||./14_full_matrix.sh"
 )
 PENDING="12-meter-validation (external meter), 22-power-mode-sweep and 10-25w (switch modes with sudo nvpmodel), 08/13/17/18 (harness not built)"
 
