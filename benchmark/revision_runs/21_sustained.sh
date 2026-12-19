@@ -8,3 +8,4 @@ end=$(( $(date +%s) + ${HOURS:-7} * 3600 )); i=0
 while [ "$(date +%s)" -lt "$end" ]; do
     for set in s1 s2 s3; do [ "$(date +%s)" -lt "$end" ] && { i=$((i+1)); mmlu copr e2b "$set" "-loop$i"; }; done
 done
+exit 0  # the last loop test above is false when time runs out; that is not a failure
