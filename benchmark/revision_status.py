@@ -23,7 +23,7 @@ from probe_status import _TQDM   # lm-eval's progress bar, parsed the same way t
 HOURS = {"07-wait": 1.5, "t65-dump-legs": 0.7, "t04-reuse-identity": 3.5, "09-heldout-width": 3,
          "05-ngram-sweep": 3, "05-ngram-full": 7, "11-sampled": 1, "06-draft-sweep": 2,
          "06-draft-full": 6, "23-pareto": 10, "14-full-matrix": 44, "15-repeats": 24,
-         "16-shuffled": 6.5, "21-sustained": 7, "20-bfcl-fast-power": 0.5, "19-ifeval-live": 2, "25-lg-mtp": 4}
+         "16-shuffled": 6.5, "21-sustained": 7, "20-bfcl-fast-power": 0.5, "19-ifeval-live": 2, "25-lg-mtp": 4, "26-mtp-tune": 5}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REV = os.path.expanduser("~/research/revision")

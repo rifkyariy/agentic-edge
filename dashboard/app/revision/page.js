@@ -137,7 +137,9 @@ function runName(label) {
   const subset = sub && quant ? `${sub} ${quant}` : sub;
   let name = label;
   let m;
-  if ((m = label.match(/^copr-.*-w(\d+)/))) name = `CoPR, width ${m[1]}`;
+  if ((m = label.match(/^(lg|reuse|copr)-mtp-.*-n(\d+)/)))
+    name = `${{ lg: "little-gemma", reuse: "little-gemma + prefix reuse", copr: "CoPR" }[m[1]]} + own MTP, ${m[2]} tokens`;
+  else if ((m = label.match(/^copr-.*-w(\d+)/))) name = `CoPR, width ${m[1]}`;
   else if (label.startsWith("reuse-")) name = "little-gemma + prefix reuse only";
   else if (label.startsWith("top2-base")) name = "little-gemma, all switches off (top-2 dump)";
   else if (label.startsWith("top2-full")) name = "CoPR (top-2 dump)";

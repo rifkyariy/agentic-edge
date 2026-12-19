@@ -97,7 +97,7 @@ gguf() { [ "$1" = e2b ] && echo "$GGUF_E2B" || echo "$GGUF_E4B"; }
 
 # One MMLU-Pro run of an engine configuration on one question set.
 #   mmlu <cfg> <model> <set> [label-suffix]
-# cfg: llama | llama-ngram | lg | lookup | reuse | copr | copr-slots | lg-mtp | reuse-mtp
+# cfg: llama | llama-ngram | lg | lookup | reuse | copr | copr-slots | lg-mtp | reuse-mtp | copr-mtp
 # set: s1|s2|s3 (the paper's subsets) or a tag with $S/mmlupro_subset*_<tag>_samples.json
 mmlu() {
     local cfg="$1" m="$2" set="$3" suf="${4:-}" label out samples
@@ -117,10 +117,11 @@ mmlu() {
         case "$cfg" in lookup) v=ngram;; reuse) v=reuse;; copr-slots) extra="-reuse-slots $slots -reuse-turns 4";; esac
         SRVLOG="$out/server.log" run "$label" env SUBSET="$set" VARIANT="$v" BLOCK="$blk" OUT_DIR="$out" SAMPLES_FILE="$samples" \
             ENGINE_BIN="$BIN_NEW" EXTRA_FLAGS="$extra $(dumpflag "$label")" "$B/std_mmlupro_lg_jetson.sh" "$m" ;;
-      lg-mtp|reuse-mtp)   # little-gemma's own MTP draft head (LG_MTP_N deep), plain or with prefix reuse
+      lg-mtp|reuse-mtp|copr-mtp)   # little-gemma's own MTP draft head (LG_MTP_N deep): plain, + reuse, + full CoPR
         local mtp="$R/models/mtp-gemma-4-${m^^}-it.gguf"; [ -f "$mtp" ] || die "no $mtp" 4
         local bin="$BIN_LG" v=""; [ "$cfg" = reuse-mtp ] && { bin="$BIN_NEW"; v=reuse; }
-        SRVLOG="$out/server.log" run "$label" env SUBSET="$set" VARIANT="$v" OUT_DIR="$out" SAMPLES_FILE="$samples" \
+        [ "$cfg" = copr-mtp ] && { bin="$BIN_NEW"; v=full; }
+        SRVLOG="$out/server.log" run "$label" env SUBSET="$set" VARIANT="$v" BLOCK="${BLOCK:-3}" OUT_DIR="$out" SAMPLES_FILE="$samples" \
             LG_MTP_N="${MTP_N:-3}" ENGINE_BIN="$bin" EXTRA_FLAGS="-mtp $mtp" "$B/std_mmlupro_lg_jetson.sh" "$m" ;;
       *) die "unknown cfg $cfg" ;;
     esac
